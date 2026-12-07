@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:building_management_system/bloc/room/room_bloc.dart';
@@ -21,6 +22,7 @@ import 'package:building_management_system/widgets/room_dialog.dart';
 void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
+  SharedPreferences.setMockInitialValues({});
 
   group('DateHelpers', () {
     test('addMonths handles 3-month, 6-month, and month-end clamping', () {
@@ -79,78 +81,98 @@ void main() {
       expect(expiringAndOverdue.daysOverduePayment(now), 5);
       expect(expiringAndOverdue.totalContractValue, 3600);
 
-      final alerts = buildRoomAlerts([expiredRoom, expiringAndOverdue], now);
+      final alerts = buildRoomAlerts([
+        expiredRoom,
+        expiringAndOverdue,
+      ], now: now);
       expect(alerts.length, 3);
-      expect(alerts.any((a) => a.type == 'expired' && a.message.contains('101')), isTrue);
-      expect(alerts.any((a) => a.type == 'expiring' && a.message.contains('102')), isTrue);
-      expect(alerts.any((a) => a.type == 'overdue' && a.message.contains('102')), isTrue);
+      expect(
+        alerts.any((a) => a.type == 'expired' && a.message.contains('101')),
+        isTrue,
+      );
+      expect(
+        alerts.any((a) => a.type == 'expiring' && a.message.contains('102')),
+        isTrue,
+      );
+      expect(
+        alerts.any((a) => a.type == 'overdue' && a.message.contains('102')),
+        isTrue,
+      );
+      expect(alerts.every((alert) => !alert.message.contains('(')), isTrue);
+      expect(alerts.every((alert) => !alert.message.contains(')')), isTrue);
     });
   });
 
   group('ReportPdfService PDF & CSV export', () {
-    test('generates valid room 3-month PDF, general building PDF, and CSV', () async {
-      final now = DateTime(2026, 12, 7);
-      final room = Room(
-        id: 1,
-        code: '101',
-        block: 'Block A',
-        floor: 'Floor 1',
-        area: 45,
-        rent: 500,
-        tenantName: 'Alice',
-        tenantPhone: '0911000111',
-        tenantStartDate: '2026-09-07',
-        tenantEndDate: '2026-12-07',
-        durationMonths: 3,
-        nextPaymentDate: '2026-12-07',
-      );
-      final payments = [
-        Payment(
+    test(
+      'generates valid room 3-month PDF, general building PDF, and CSV',
+      () async {
+        final now = DateTime(2026, 12, 7);
+        final room = Room(
           id: 1,
-          roomId: 1,
+          code: '101',
+          block: 'Block A',
+          floor: 'Floor 1',
+          area: 45,
+          rent: 500,
           tenantName: 'Alice',
-          amount: 500,
-          paidDate: '2026-10-07',
-          periodMonths: 1,
-          notes: 'October rent',
-        ),
-        Payment(
-          id: 2,
-          roomId: 1,
-          tenantName: 'Alice',
-          amount: 500,
-          paidDate: '2026-05-07',
-          periodMonths: 1,
-          notes: 'Older payment',
-        ),
-      ];
+          tenantPhone: '0911000111',
+          tenantStartDate: '2026-09-07',
+          tenantEndDate: '2026-12-07',
+          durationMonths: 3,
+          nextPaymentDate: '2026-12-07',
+        );
+        final payments = [
+          Payment(
+            id: 1,
+            roomId: 1,
+            tenantName: 'Alice',
+            amount: 500,
+            paidDate: '2026-10-07',
+            periodMonths: 1,
+            notes: 'October rent',
+          ),
+          Payment(
+            id: 2,
+            roomId: 1,
+            tenantName: 'Alice',
+            amount: 500,
+            paidDate: '2026-05-07',
+            periodMonths: 1,
+            notes: 'Older payment',
+          ),
+        ];
 
-      final filtered3m =
-          ReportPdfService.filterPaymentsByMonths(payments, 3, now);
-      expect(filtered3m.length, 1);
-      expect(filtered3m.first.notes, 'October rent');
+        final filtered3m = ReportPdfService.filterPaymentsByMonths(
+          payments,
+          3,
+          now,
+        );
+        expect(filtered3m.length, 1);
+        expect(filtered3m.first.notes, 'October rent');
 
-      final roomPdf = await ReportPdfService.buildRoomReportPdf(
-        room,
-        payments,
-        filterMonths: 3,
-        now: now,
-      );
-      expect(roomPdf.length, greaterThan(500));
-      expect(String.fromCharCodes(roomPdf.take(4)), '%PDF');
+        final roomPdf = await ReportPdfService.buildRoomReportPdf(
+          room,
+          payments,
+          filterMonths: 3,
+          now: now,
+        );
+        expect(roomPdf.length, greaterThan(500));
+        expect(String.fromCharCodes(roomPdf.take(4)), '%PDF');
 
-      final buildingPdf = await ReportPdfService.buildBuildingReportPdf(
-        [room],
-        payments,
-        now: now,
-      );
-      expect(buildingPdf.length, greaterThan(500));
-      expect(String.fromCharCodes(buildingPdf.take(4)), '%PDF');
+        final buildingPdf = await ReportPdfService.buildBuildingReportPdf(
+          [room],
+          payments,
+          now: now,
+        );
+        expect(buildingPdf.length, greaterThan(500));
+        expect(String.fromCharCodes(buildingPdf.take(4)), '%PDF');
 
-      final csv = ReportPdfService.buildBuildingCsv([room], now);
-      expect(csv, contains('"101"'));
-      expect(csv, contains('"Alice"'));
-    });
+        final csv = ReportPdfService.buildBuildingCsv([room], now);
+        expect(csv, contains('"101"'));
+        expect(csv, contains('"Alice"'));
+      },
+    );
   });
 
   group('Store SQLite operations', () {
@@ -216,128 +238,143 @@ void main() {
   });
 
   group('UI Widget tests', () {
-    testWidgets('Dashboard renders KPIs, analytics, print button, and notifier alerts', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1280, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'Dashboard renders KPIs, analytics, print button, and notifier alerts',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final today = DateHelpers.today();
-      final expiredRoom = Room(
-        id: 1,
-        code: 'R-101',
-        block: 'Block A',
-        floor: 'Floor 1',
-        area: 40,
-        rent: 500,
-        tenantName: 'Test Tenant',
-        tenantStartDate: DateHelpers.formatDate(DateHelpers.addMonths(today, -3)),
-        tenantEndDate: DateHelpers.formatDate(today.subtract(const Duration(days: 2))),
-        durationMonths: 3,
-        nextPaymentDate: DateHelpers.formatDate(today.subtract(const Duration(days: 1))),
-      );
+        final today = DateHelpers.today();
+        final expiredRoom = Room(
+          id: 1,
+          code: 'R-101',
+          block: 'Block A',
+          floor: 'Floor 1',
+          area: 40,
+          rent: 500,
+          tenantName: 'Test Tenant',
+          tenantStartDate: DateHelpers.formatDate(
+            DateHelpers.addMonths(today, -3),
+          ),
+          tenantEndDate: DateHelpers.formatDate(
+            today.subtract(const Duration(days: 2)),
+          ),
+          durationMonths: 3,
+          nextPaymentDate: DateHelpers.formatDate(
+            today.subtract(const Duration(days: 1)),
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: BlocProvider(
-            create: (_) => RoomBloc(),
-            child: Scaffold(
-              body: DashboardScreen(rooms: [expiredRoom]),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BlocProvider(
+              create: (_) => RoomBloc(),
+              child: Scaffold(body: DashboardScreen(rooms: [expiredRoom])),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Building overview & analytics'), findsOneWidget);
-      expect(find.text('Print / Export Report'), findsOneWidget);
-      expect(find.text('Rooms rented'), findsOneWidget);
-      expect(find.text('Total monthly price'), findsOneWidget);
-      expect(find.textContaining('Notifier Alerts'), findsOneWidget);
-      expect(find.text('AGREEMENT EXPIRED'), findsOneWidget);
-      expect(find.text('PAYMENT OVERDUE'), findsOneWidget);
-    });
+        expect(find.text('Building overview & analytics'), findsOneWidget);
+        expect(find.text('Print / Export Report'), findsOneWidget);
+        expect(find.text('Rooms rented'), findsOneWidget);
+        expect(find.text('Total monthly price'), findsOneWidget);
+        expect(find.textContaining('Notifier Alerts'), findsOneWidget);
+        expect(find.text('AGREEMENT EXPIRED'), findsOneWidget);
+        expect(find.text('PAYMENT OVERDUE'), findsOneWidget);
+      },
+    );
 
-    testWidgets('RoomsScreen opens right-side form on Add space and right-side detail on click', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1280, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'RoomsScreen opens right-side form on Add space and right-side detail on click',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final room = Room(
-        id: 10,
-        code: '205',
-        block: 'Block B',
-        floor: 'Floor 2',
-        area: 60,
-        rent: 900,
-        tenantName: 'Dana',
-        tenantStartDate: '2026-10-01',
-        tenantEndDate: '2027-04-01',
-        durationMonths: 6,
-      );
+        final room = Room(
+          id: 10,
+          code: '205',
+          block: 'Block B',
+          floor: 'Floor 2',
+          area: 60,
+          rent: 900,
+          tenantName: 'Dana',
+          tenantStartDate: '2026-10-01',
+          tenantEndDate: '2027-04-01',
+          durationMonths: 6,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: BlocProvider(
-            create: (_) => RoomBloc(),
-            child: Scaffold(
-              body: RoomsScreen(
-                rooms: [room],
-                searchQuery: '',
-                onSearchChanged: (_) {},
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BlocProvider(
+              create: (_) => RoomBloc(),
+              child: Scaffold(
+                body: RoomsScreen(
+                  rooms: [room],
+                  searchQuery: '',
+                  onSearchChanged: (_) {},
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      // Tap Add space -> right-side slide form
-      await tester.tap(find.text('Add space'));
-      await tester.pumpAndSettle();
-      expect(find.byType(RoomDialog), findsOneWidget);
-      expect(find.text('Add Rental Space'), findsOneWidget);
+        // Tap Add space -> right-side slide form
+        await tester.tap(find.text('Add space'));
+        await tester.pumpAndSettle();
+        expect(find.byType(RoomDialog), findsOneWidget);
+        expect(find.text('Add Rental Space'), findsOneWidget);
 
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
 
-      // Tap Room 205 -> right-side detail panel
-      await tester.tap(find.text('205'));
-      await tester.pumpAndSettle();
+        // Tap Room 205 -> right-side detail panel
+        await tester.tap(find.text('205'));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(RoomDetailDialog), findsOneWidget);
-      expect(find.text('Room 205'), findsOneWidget);
-      expect(find.text('Print / PDF'), findsOneWidget);
-      expect(find.text('3-Mo Report / PDF'), findsOneWidget);
-      expect(find.text('Documents & Images (Offline)'), findsOneWidget);
-    });
+        expect(find.byType(RoomDetailDialog), findsOneWidget);
+        expect(find.text('Room 205'), findsOneWidget);
+        expect(find.text('Print / PDF'), findsOneWidget);
+        expect(find.text('3-Mo Report / PDF'), findsOneWidget);
+        expect(find.text('Documents & Images (Offline)'), findsOneWidget);
+      },
+    );
 
-    testWidgets('LocalFileService detects offline PDF/text and DocumentViewerDialog renders local text file', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1280, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'LocalFileService detects offline PDF/text and DocumentViewerDialog renders local text file',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final tmpDir = Directory.systemTemp.createTempSync('bms_doc_test_');
-      addTearDown(() => tmpDir.deleteSync(recursive: true));
+        final tmpDir = Directory.systemTemp.createTempSync('bms_doc_test_');
+        addTearDown(() => tmpDir.deleteSync(recursive: true));
 
-      final pdfNoExt = File('${tmpDir.path}/contract_file');
-      pdfNoExt.writeAsStringSync('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n');
-      expect(LocalFileService.isPdfPath(pdfNoExt.path), isTrue);
+        final pdfNoExt = File('${tmpDir.path}/contract_file');
+        pdfNoExt.writeAsStringSync('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n');
+        expect(LocalFileService.isPdfPath(pdfNoExt.path), isTrue);
 
-      final txtFile = File('${tmpDir.path}/lease_notes.txt');
-      txtFile.writeAsStringSync('Signed offline lease agreement for Room 101');
+        final txtFile = File('${tmpDir.path}/lease_notes.txt');
+        txtFile.writeAsStringSync(
+          'Signed offline lease agreement for Room 101',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: DocumentViewerDialog(
-              title: 'Rental Agreement',
-              filePath: txtFile.path,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DocumentViewerDialog(
+                title: 'Rental Agreement',
+                filePath: txtFile.path,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Rental Agreement'), findsOneWidget);
-      expect(
-        find.text('Signed offline lease agreement for Room 101'),
-        findsOneWidget,
-      );
-    });
+        expect(find.text('Rental Agreement'), findsOneWidget);
+        expect(
+          find.text('Signed offline lease agreement for Room 101'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

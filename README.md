@@ -15,4 +15,13 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+## Secure sign-in
+
+The sign-in screen can remember credentials in the operating system's secure
+storage and sign in automatically the next time the app opens. Signing out
+removes the saved credentials. On Linux, install the secure-storage build
+dependency with `sudo apt install libsecret-1-dev`; a desktop keyring service
+must also be available at runtime.
+
 # Building-management-system

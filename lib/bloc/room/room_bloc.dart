@@ -5,6 +5,7 @@ import '../../models/payment.dart';
 import '../../models/room.dart';
 import 'room_event.dart';
 import 'room_state.dart';
+import '../../services/building_profile_service.dart';
 
 /// BLoC for managing rooms, tenants, and rent payments.
 class RoomBloc extends Bloc<RoomEvent, RoomState> {
@@ -72,6 +73,10 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
 
   Future<void> _onDelete(RoomDelete event, Emitter<RoomState> emit) async {
     try {
+      final room = _lastRooms.where((item) => item.id == event.id).firstOrNull;
+      if (room != null) {
+        await OfficeBackupService.backupRoom(_roomToBackupMap(room));
+      }
       await Store.deleteRoom(event.id);
       emit(RoomDeleted());
       await _reload(emit);
@@ -83,6 +88,9 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
 
   Future<void> _onClearAll(RoomClearAll event, Emitter<RoomState> emit) async {
     try {
+      for (final room in _lastRooms) {
+        await OfficeBackupService.backupRoom(_roomToBackupMap(room));
+      }
       await Store.clearAllRooms();
       _lastQuery = '';
       emit(RoomCleared());
@@ -92,6 +100,31 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
     }
   }
+
+  Map<String, dynamic> _roomToBackupMap(Room room) => {
+    'code': room.code,
+    'block': room.block,
+    'floor': room.floor,
+    'area': room.area,
+    'rent': room.rent,
+    'vat_registered': room.vatRegistered,
+    'vat_rate': room.vatRate,
+    'status': room.status,
+    'image_path': room.imagePath,
+    'room_notes': room.roomNotes,
+    'tenant_name': room.tenantName,
+    'tenant_phone': room.tenantPhone,
+    'tenant_email': room.tenantEmail,
+    'tenant_id_number': room.tenantIdNumber,
+    'tenant_start_date': room.tenantStartDate,
+    'tenant_end_date': room.tenantEndDate,
+    'duration_months': room.durationMonths,
+    'next_payment_date': room.nextPaymentDate,
+    'last_paid_date': room.lastPaidDate,
+    'agreement_path': room.agreementPath,
+    'identity_path': room.identityPath,
+    'notes': room.notes,
+  };
 
   Future<void> _onSeedSamples(
     RoomSeedSamples event,

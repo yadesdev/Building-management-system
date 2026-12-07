@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../bloc/auth/auth_bloc.dart';
 import '../../bloc/auth/auth_event.dart';
 import '../../bloc/auth/auth_state.dart';
+import '../../services/remembered_login_service.dart';
 import '../home.dart';
 import 'auth_page.dart';
 
@@ -29,19 +32,41 @@ class _GateView extends StatefulWidget {
 
 class _GateViewState extends State<_GateView> {
   bool signedIn = false;
+  bool checkingRememberedLogin = false;
+  bool rememberedLoginChecked = false;
+  bool automaticSignInPending = false;
 
   @override
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
-        if (state is AuthAuthenticated || state is AuthCreated) {
+        if (state is AuthConfigStatus &&
+            state.isConfigured &&
+            !rememberedLoginChecked) {
+          rememberedLoginChecked = true;
+          setState(() => checkingRememberedLogin = true);
+          unawaited(_tryRememberedSignIn(context));
+          return;
+        }
+        if (state is AuthAuthenticated && automaticSignInPending) {
+          automaticSignInPending = false;
           setState(() => signedIn = true);
+        } else if (state is AuthError && automaticSignInPending) {
+          automaticSignInPending = false;
+          unawaited(_clearRememberedLogin(context));
         } else if (state is AuthUnauthenticated) {
           setState(() => signedIn = false);
+          unawaited(_clearRememberedLogin(context));
         }
       },
       child: BlocBuilder<AuthBloc, AuthState>(
         builder: (context, state) {
+          if (checkingRememberedLogin) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
           // Loading state
           if (state is AuthLoading) {
             return const Scaffold(
@@ -87,5 +112,43 @@ class _GateViewState extends State<_GateView> {
         },
       ),
     );
+  }
+
+  Future<void> _tryRememberedSignIn(BuildContext context) async {
+    try {
+      final credentials = await RememberedLoginService.load();
+      if (!mounted || !context.mounted) return;
+      setState(() => checkingRememberedLogin = false);
+      if (credentials == null) return;
+
+      automaticSignInPending = true;
+      context.read<AuthBloc>().add(
+        AuthSignIn(
+          username: credentials.username,
+          password: credentials.password,
+        ),
+      );
+    } catch (error) {
+      if (!mounted || !context.mounted) return;
+      setState(() => checkingRememberedLogin = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not access saved sign-in. Please sign in manually. $error',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _clearRememberedLogin(BuildContext context) async {
+    try {
+      await RememberedLoginService.clear();
+    } catch (error) {
+      if (!mounted || !context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not clear saved sign-in: $error')),
+      );
+    }
   }
 }

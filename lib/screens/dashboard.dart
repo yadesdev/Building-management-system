@@ -65,7 +65,7 @@ List<RoomAlert> buildRoomAlerts(
               : 'AGREEMENT EXPIRED',
           message: amharic
               ? 'ክፍል ${r.code} (${r.tenantName}) የኪራይ ስምምነቱ በ ${r.tenantEndDate} አብቅቷል (${daysLeft.abs()} ቀናት በፊት).'
-              : 'Office ${r.code} (${r.tenantName}) rental agreement expired after ${r.tenantEndDate} (${daysLeft.abs()} days ago).',
+              : 'Office ${r.code}, ${r.tenantName}: rental agreement expired on ${r.tenantEndDate}, ${daysLeft.abs()} days ago.',
           color: const Color(0xffb91c1c),
           background: const Color(0xfffef2f2),
         ),
@@ -88,7 +88,7 @@ List<RoomAlert> buildRoomAlerts(
               : 'EXPIRING SOON',
           message: amharic
               ? 'ክፍል ${r.code} (${r.tenantName}) የኪራይ ስምምነቱ በ ${r.tenantEndDate} ያበቃል ($whenText).'
-              : 'Office ${r.code} (${r.tenantName}) has a rental agreement expiring after ${r.tenantEndDate} ($whenText).',
+              : 'Office ${r.code}, ${r.tenantName}: rental agreement ends on ${r.tenantEndDate}, $whenText.',
           color: const Color(0xffb45309),
           background: const Color(0xfffffbeb),
         ),
@@ -111,7 +111,7 @@ List<RoomAlert> buildRoomAlerts(
               : 'PAYMENT OVERDUE',
           message: amharic
               ? 'ክፍል ${r.code} (${r.tenantName}) የወር ክፍያው በ ${r.nextPaymentDate} አልተከፈለም ($overdueDays ቀናት ዘግይቷል).'
-              : 'Office ${r.code} (${r.tenantName}) monthly rent payment passed ${r.nextPaymentDate} ($overdueDays days overdue).',
+              : 'Office ${r.code}, ${r.tenantName}: rent payment was due on ${r.nextPaymentDate} and is $overdueDays days overdue.',
           color: const Color(0xffb91c1c),
           background: const Color(0xfffef2f2),
         ),

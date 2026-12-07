@@ -50,8 +50,8 @@ class ReportPdfService {
       (sum, p) => sum + p.amount,
     );
     final periodLabel = filterMonths == null
-        ? 'Full Agreement History'
-        : 'Last $filterMonths Months';
+        ? 'All-time history'
+        : 'Last $filterMonths ${filterMonths == 1 ? 'Month' : 'Months'}';
     final alerts = buildRoomAlerts([room], now: today);
     final profile = await BuildingProfileService.load();
 
@@ -65,7 +65,7 @@ class ReportPdfService {
                 ? profile.name.toUpperCase()
                 : 'HAVEN BUILDING MANAGEMENT',
             subtitle:
-                'Room & Tenant Rental Report - Room ${room.code}\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' · ' : ''}${profile.phone}',
+                'Rental Statement | Office ${room.code}\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' | ' : ''}${profile.phone}',
             metaRight: 'Date: $todayStr\nScope: $periodLabel',
           ),
           pw.SizedBox(height: 16),
@@ -82,7 +82,7 @@ class ReportPdfService {
                     [
                       'Monthly Rent',
                       room.vatRegistered
-                          ? '${room.rent.toStringAsFixed(2)} + VAT ${room.vatAmount.toStringAsFixed(2)} = ${room.rentIncludingVat.toStringAsFixed(2)}'
+                          ? 'Rent ${room.rent.toStringAsFixed(2)}; VAT ${room.vatAmount.toStringAsFixed(2)}; total ${room.rentIncludingVat.toStringAsFixed(2)}'
                           : room.rent.toStringAsFixed(2),
                     ],
                     ['Status', room.effectiveStatus(today)],
@@ -180,7 +180,7 @@ class ReportPdfService {
           ],
           pw.SizedBox(height: 16),
           pw.Text(
-            'Payment History ($periodLabel)',
+            'Payment History - $periodLabel',
             style: pw.TextStyle(
               fontSize: 12,
               fontWeight: pw.FontWeight.bold,
@@ -221,7 +221,7 @@ class ReportPdfService {
                     (p) => [
                       p.paidDate,
                       p.tenantName,
-                      '${p.periodMonths} month(s)',
+                      '${p.periodMonths} month${p.periodMonths == 1 ? '' : 's'}',
                       p.amount.toStringAsFixed(2),
                       p.notes.isEmpty ? '-' : p.notes,
                     ],
@@ -242,7 +242,7 @@ class ReportPdfService {
                 borderRadius: pw.BorderRadius.circular(6),
               ),
               child: pw.Text(
-                'Total Collected ($periodLabel): ${totalCollected.toStringAsFixed(2)}',
+                'Total Collected - $periodLabel: ${totalCollected.toStringAsFixed(2)}',
                 style: pw.TextStyle(
                   fontSize: 11,
                   fontWeight: pw.FontWeight.bold,
@@ -277,8 +277,8 @@ class ReportPdfService {
     final today = DateHelpers.today(now);
     final todayStr = DateHelpers.formatDate(today);
     final periodLabel = filterMonths == null
-        ? 'General (All Time)'
-        : 'Last $filterMonths Months';
+        ? 'All time'
+        : 'Last $filterMonths ${filterMonths == 1 ? 'Month' : 'Months'}';
     final filteredPayments = filterPaymentsByMonths(
       payments,
       filterMonths,
@@ -318,7 +318,7 @@ class ReportPdfService {
                 ? profile.name.toUpperCase()
                 : 'HAVEN BUILDING MANAGEMENT',
             subtitle:
-                'General Building Occupancy, Revenue & Agreement Report\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' · ' : ''}${profile.phone}',
+                'Building Management Summary\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' | ' : ''}${profile.phone}',
             metaRight: 'Date: $todayStr\nPeriod: $periodLabel',
           ),
           pw.SizedBox(height: 14),
@@ -326,15 +326,14 @@ class ReportPdfService {
             spacing: 10,
             runSpacing: 10,
             children: [
-              _kpiBox('Total Rooms', '${rooms.length} ($vacant vacant)'),
-              _kpiBox(
-                'Rented Rooms',
-                '$occupied (${occupancyPct.toStringAsFixed(0)}%)',
-              ),
+              _kpiBox('Total Offices', '${rooms.length}'),
+              _kpiBox('Occupied Offices', '$occupied'),
+              _kpiBox('Vacant Offices', '$vacant'),
+              _kpiBox('Occupancy Rate', '${occupancyPct.toStringAsFixed(0)}%'),
               _kpiBox('Monthly Rent', monthlyRent.toStringAsFixed(2)),
-              _kpiBox('Contract Value', totalContractValue.toStringAsFixed(2)),
+              _kpiBox('Agreement Value', totalContractValue.toStringAsFixed(2)),
               _kpiBox(
-                'Collected ($periodLabel)',
+                'Rent Collected - $periodLabel',
                 totalCollected.toStringAsFixed(2),
               ),
               _kpiBox('Active Alerts', '${alerts.length}'),
@@ -343,7 +342,7 @@ class ReportPdfService {
           if (alerts.isNotEmpty) ...[
             pw.SizedBox(height: 14),
             pw.Text(
-              'Expiry & Payment Alerts (${alerts.length})',
+              'Expiry and Payment Alerts - ${alerts.length}',
               style: pw.TextStyle(
                 fontSize: 11.5,
                 fontWeight: pw.FontWeight.bold,
@@ -355,7 +354,7 @@ class ReportPdfService {
               (a) => pw.Padding(
                 padding: const pw.EdgeInsets.only(bottom: 3),
                 child: pw.Text(
-                  '[${a.badge}] ${a.message}',
+                  '${a.badge}: ${a.message}',
                   style: const pw.TextStyle(fontSize: 9.5),
                 ),
               ),
@@ -363,7 +362,7 @@ class ReportPdfService {
           ],
           pw.SizedBox(height: 14),
           pw.Text(
-            'Rooms & Rental Agreements (${rooms.length})',
+            'Office and Rental Summary - ${rooms.length} offices',
             style: pw.TextStyle(
               fontSize: 11.5,
               fontWeight: pw.FontWeight.bold,
@@ -415,7 +414,7 @@ class ReportPdfService {
             ),
           pw.SizedBox(height: 16),
           pw.Text(
-            'Recorded Payments - $periodLabel (${filteredPayments.length})',
+            'Payment History - $periodLabel, ${filteredPayments.length} records',
             style: pw.TextStyle(
               fontSize: 11.5,
               fontWeight: pw.FontWeight.bold,

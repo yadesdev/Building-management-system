@@ -7,6 +7,7 @@ import '../../bloc/auth/auth_state.dart';
 import '../../localization/app_localizations.dart';
 import '../../utils/constants.dart';
 import '../../services/building_profile_service.dart';
+import '../../services/remembered_login_service.dart';
 
 class AuthPage extends StatefulWidget {
   final bool firstRun;
@@ -27,6 +28,7 @@ class _AuthPageState extends State<AuthPage> {
   final buildingPhone = TextEditingController();
   final buildingManager = TextEditingController();
   bool obscure = true;
+  bool rememberLogin = true;
   String? setupError;
 
   @override
@@ -173,6 +175,16 @@ class _AuthPageState extends State<AuthPage> {
                           );
                         },
                       ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: rememberLogin,
+                        onChanged: (value) =>
+                            setState(() => rememberLogin = value ?? false),
+                        title: Text(context.tr('rememberLogin')),
+                        subtitle: Text(context.tr('autoSignInNextTime')),
+                        dense: true,
+                      ),
                       if (widget.firstRun) ...[
                         const SizedBox(height: 15),
                         _field(confirm, 'Confirm password', Icons.lock_reset),
@@ -221,6 +233,7 @@ class _AuthPageState extends State<AuthPage> {
                               ),
                             );
                           }
+
                           return const SizedBox.shrink();
                         },
                       ),
@@ -286,13 +299,32 @@ class _AuthPageState extends State<AuthPage> {
     );
   }
 
+  Future<void> _updateRememberedLogin() async {
+    try {
+      if (rememberLogin) {
+        await RememberedLoginService.save(user.text.trim(), pass.text);
+      } else {
+        await RememberedLoginService.clear();
+      }
+    } catch (error) {
+      if (!mounted || !context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not update saved sign-in on this device: $error',
+          ),
+        ),
+      );
+    }
+  }
+
   Widget _field(TextEditingController c, String label, IconData icon) =>
       TextField(
         controller: c,
         decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
       );
 
-  void _submit(BuildContext context) {
+  Future<void> _submit(BuildContext context) async {
     final username = user.text.trim();
     final password = pass.text;
 
@@ -315,21 +347,45 @@ class _AuthPageState extends State<AuthPage> {
         return;
       }
       setState(() => setupError = null);
-      BuildingProfileService.save(
-        BuildingProfile(
-          name: buildingName.text.trim(),
-          address: buildingAddress.text.trim(),
-          phone: buildingPhone.text.trim(),
-          managerName: buildingManager.text.trim(),
-        ),
-      );
-      context.read<AuthBloc>().add(
-        AuthCreateAccount(username: username, password: password),
-      );
+      try {
+        await BuildingProfileService.save(
+          BuildingProfile(
+            name: buildingName.text.trim(),
+            address: buildingAddress.text.trim(),
+            phone: buildingPhone.text.trim(),
+            managerName: buildingManager.text.trim(),
+          ),
+        );
+      } catch (error) {
+        if (mounted) {
+          setState(
+            () => setupError = 'Could not save building profile: $error',
+          );
+        }
+        return;
+      }
     } else {
-      context.read<AuthBloc>().add(
-        AuthSignIn(username: username, password: password),
-      );
+      setState(() => setupError = null);
+    }
+
+    if (!mounted) return;
+    final authBloc = context.read<AuthBloc>();
+    final resultFuture = authBloc.stream.firstWhere(
+      (state) =>
+          state is AuthCreated ||
+          state is AuthAuthenticated ||
+          state is AuthError,
+    );
+    authBloc.add(
+      widget.firstRun
+          ? AuthCreateAccount(username: username, password: password)
+          : AuthSignIn(username: username, password: password),
+    );
+    final result = await resultFuture;
+    if (!mounted) return;
+    if (result is AuthCreated || result is AuthAuthenticated) {
+      await _updateRememberedLogin();
+      if (mounted) widget.onSuccess();
     }
   }
 }

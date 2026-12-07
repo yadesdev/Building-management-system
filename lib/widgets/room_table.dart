@@ -91,7 +91,17 @@ class RoomTable extends StatelessWidget {
   Widget _buildRow(BuildContext context, Room r) {
     final isOccupied = r.isOccupied;
     final status = r.effectiveStatus();
+    final statusLabel = switch (status) {
+      'Occupied' => context.tr('occupied'),
+      'Vacant' => context.tr('vacant'),
+      _ => status,
+    };
     final (badgeBg, badgeFg) = _statusColors(status);
+    final daysUntilExpiry = r.daysUntilAgreementExpiry();
+    final renewalTiming = daysUntilExpiry != null && daysUntilExpiry >= 0
+        ? _renewalTiming(daysUntilExpiry)
+        : null;
+    final overdueDays = r.daysOverduePayment();
     final hasPhoto = LocalFileService.isImagePath(r.imagePath);
     final hasDocs =
         (r.agreementPath?.isNotEmpty ?? false) ||
@@ -218,6 +228,15 @@ class RoomTable extends StatelessWidget {
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (renewalTiming != null)
+                          Text(
+                            renewalTiming,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _renewalTimingColor(daysUntilExpiry),
+                            ),
+                          ),
                       ],
                     )
                   : const Text('—', style: TextStyle(color: Colors.black38)),
@@ -230,26 +249,53 @@ class RoomTable extends StatelessWidget {
             ),
             Expanded(
               flex: 2,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    status,
-                    style: TextStyle(
-                      color: badgeFg,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      statusLabel,
+                      style: TextStyle(
+                        color: badgeFg,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
+                  if (overdueDays > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, top: 3),
+                      child: Text(
+                        '$overdueDays day${overdueDays == 1 ? '' : 's'} overdue',
+                        style: const TextStyle(
+                          color: Color(0xffb91c1c),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  if (daysUntilExpiry != null && daysUntilExpiry < 0)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, top: 3),
+                      child: Text(
+                        _expiredDaysLabel(context, daysUntilExpiry.abs()),
+                        style: const TextStyle(
+                          color: Color(0xffb91c1c),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             IconButton(
@@ -272,10 +318,29 @@ class RoomTable extends StatelessWidget {
     RoomDetailDialog.show(context, roomId: room.id!, initialRoom: room);
   }
 
+  static String? _renewalTiming(int? days) {
+    if (days == null) return null;
+    if (days == 0) return 'Renew today';
+    return 'Renew in $days day${days == 1 ? '' : 's'}';
+  }
+
+  static String _expiredDaysLabel(BuildContext context, int days) {
+    final key = days == 1 ? 'expiredOneDayAgo' : 'expiredDaysAgo';
+    return context.tr(key).replaceAll('{days}', '$days');
+  }
+
+  static Color _renewalTimingColor(int? days) {
+    if (days == null) return Colors.black45;
+    if (days < 0) return const Color(0xffb91c1c);
+    if (days <= 5) return const Color(0xffb45309);
+    return const Color(0xff287354);
+  }
+
   static (Color, Color) _statusColors(String status) {
     switch (status) {
       case 'Agreement Expired':
       case 'Payment Overdue':
+      case 'Vacant':
         return (const Color(0xfffee2e2), const Color(0xffb91c1c));
       case 'Expiring Soon':
         return (const Color(0xfffef3c7), const Color(0xffb45309));
