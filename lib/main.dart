@@ -81,7 +81,7 @@ class _RentalAppState extends State<RentalApp> {
         localeResolutionCallback: (locale, supportedLocales) {
           return const Locale('en');
         },
-        title: 'Haven | Building Manager',
+        title: 'BMS ET| Building Manager',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,

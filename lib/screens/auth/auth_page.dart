@@ -69,7 +69,7 @@ class _AuthPageState extends State<AuthPage> {
                     ),
                     SizedBox(width: 10),
                     Text(
-                      'HAVEN',
+                      'BMS ET',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 16,

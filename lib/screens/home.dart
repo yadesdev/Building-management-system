@@ -209,7 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     const SizedBox(width: 10),
                                     const Expanded(
                                       child: Text(
-                                        'HAVEN',
+                                        'BMS ET',
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 15,

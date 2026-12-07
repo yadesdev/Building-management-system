@@ -63,7 +63,7 @@ class ReportPdfService {
           _headerBanner(
             title: profile.isConfigured
                 ? profile.name.toUpperCase()
-                : 'HAVEN BUILDING MANAGEMENT',
+                : 'BMS ET BUILDING MANAGEMENT',
             subtitle:
                 'Rental Statement | Office ${room.code}\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' | ' : ''}${profile.phone}',
             metaRight: 'Date: $todayStr\nScope: $periodLabel',
@@ -316,7 +316,7 @@ class ReportPdfService {
           _headerBanner(
             title: profile.isConfigured
                 ? profile.name.toUpperCase()
-                : 'HAVEN BUILDING MANAGEMENT',
+                : 'BMS ET BUILDING MANAGEMENT',
             subtitle:
                 'Building Management Summary\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' | ' : ''}${profile.phone}',
             metaRight: 'Date: $todayStr\nPeriod: $periodLabel',

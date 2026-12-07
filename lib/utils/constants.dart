@@ -15,7 +15,7 @@ class AppColors {
 
 /// App constants
 class AppConstants {
-  static const String appTitle = 'Haven | Building Manager';
+  static const String appTitle = 'BMS ET | Building Manager';
   static const String databaseName = 'building_manager.sqlite';
   static const int minPasswordLength = 6;
 }

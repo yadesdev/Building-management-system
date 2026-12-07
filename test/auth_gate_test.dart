@@ -25,7 +25,9 @@ void main() {
         child: const MaterialApp(home: Gate()),
       ),
     );
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.text('Building overview & analytics'), findsOneWidget);
     expect(find.text('Username'), findsNothing);

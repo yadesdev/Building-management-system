@@ -138,7 +138,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
       final bytes = SpreadsheetService.exportXlsx(widget.rooms);
       final path = await FilePicker.saveFile(
         dialogTitle: context.tr('exportOfficesExcel'),
-        fileName: 'haven_rooms.xlsx',
+        fileName: 'BMS ET_rooms.xlsx',
         type: FileType.custom,
         allowedExtensions: const ['xlsx'],
         bytes: bytes,

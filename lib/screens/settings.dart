@@ -556,7 +556,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icon(Icons.apartment_rounded, color: AppColors.primary),
               SizedBox(width: 10),
               Text(
-                'HAVEN',
+                'BMS ET',
                 style: TextStyle(
                   fontSize: 15,
                   letterSpacing: 2,
