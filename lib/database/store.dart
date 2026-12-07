@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -14,7 +15,7 @@ import '../utils/date_helpers.dart';
 /// Uses SQLite via FFI for desktop (Windows / Linux / macOS) support.
 class Store {
   static late Database db;
-  static const int _dbVersion = 2;
+  static const int _dbVersion = 3;
 
   /// Open (or create) the local SQLite database and initialize schema.
   /// Provide [customPath] (e.g. `inMemoryDatabasePath`) for isolated tests.
@@ -54,7 +55,7 @@ class Store {
       'CREATE TABLE users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, salt TEXT, password_hash TEXT)',
     );
     await d.execute(
-      'CREATE TABLE rooms(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, block TEXT, floor TEXT, area REAL, rent REAL, status TEXT DEFAULT "Vacant", image_path TEXT, notes TEXT)',
+      'CREATE TABLE rooms(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, block TEXT, floor TEXT, area REAL, rent REAL, vat_registered INTEGER DEFAULT 0, vat_rate REAL DEFAULT 15, status TEXT DEFAULT "Vacant", image_path TEXT, notes TEXT)',
     );
     await d.execute(
       'CREATE TABLE tenants(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER UNIQUE, name TEXT, phone TEXT, email TEXT, id_number TEXT, start_date TEXT, end_date TEXT, duration_months INTEGER DEFAULT 3, next_payment_date TEXT, last_paid_date TEXT, agreement_path TEXT, identity_path TEXT, notes TEXT)',
@@ -64,16 +65,28 @@ class Store {
     );
   }
 
-  static Future<void> _onUpgrade(Database d, int oldVersion, int newVersion) async {
+  static Future<void> _onUpgrade(
+    Database d,
+    int oldVersion,
+    int newVersion,
+  ) async {
     if (oldVersion < 2) {
       await _addColumnIfMissing(d, 'rooms', 'image_path TEXT');
       await _addColumnIfMissing(d, 'rooms', 'notes TEXT');
-      await _addColumnIfMissing(d, 'tenants', 'duration_months INTEGER DEFAULT 3');
+      await _addColumnIfMissing(
+        d,
+        'tenants',
+        'duration_months INTEGER DEFAULT 3',
+      );
       await _addColumnIfMissing(d, 'tenants', 'next_payment_date TEXT');
       await _addColumnIfMissing(d, 'tenants', 'last_paid_date TEXT');
       await d.execute(
         'CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER, tenant_name TEXT, amount REAL, paid_date TEXT, period_months INTEGER DEFAULT 1, notes TEXT)',
       );
+    }
+    if (oldVersion < 3) {
+      await _addColumnIfMissing(d, 'rooms', 'vat_registered INTEGER DEFAULT 0');
+      await _addColumnIfMissing(d, 'rooms', 'vat_rate REAL DEFAULT 15');
     }
   }
 
@@ -133,7 +146,8 @@ class Store {
   static Future<List<Room>> rooms({String query = ''}) async {
     final q = '%${query.trim().toLowerCase()}%';
     final maps = await db.rawQuery(
-      '''SELECT r.id, r.code, r.block, r.floor, r.area, r.rent, r.status,
+      '''SELECT r.id, r.code, r.block, r.floor, r.area, r.rent,
+                r.vat_registered, r.vat_rate, r.status,
                 r.image_path, r.notes AS room_notes,
                 t.name tenant, t.phone, t.email, t.id_number,
                 t.start_date, t.end_date, t.duration_months,
@@ -169,10 +183,38 @@ class Store {
     final today = DateHelpers.today();
     final batch = db.batch();
     final samples = [
-      {'code': '101', 'block': 'Block A', 'floor': 'Floor 1', 'area': 45.0, 'rent': 550.0, 'status': 'Occupied'},
-      {'code': '102', 'block': 'Block A', 'floor': 'Floor 1', 'area': 52.0, 'rent': 620.0, 'status': 'Occupied'},
-      {'code': '201', 'block': 'Block B', 'floor': 'Floor 2', 'area': 65.0, 'rent': 750.0, 'status': 'Occupied'},
-      {'code': '202', 'block': 'Block B', 'floor': 'Floor 2', 'area': 60.0, 'rent': 700.0, 'status': 'Vacant'},
+      {
+        'code': '101',
+        'block': 'Block A',
+        'floor': 'Floor 1',
+        'area': 45.0,
+        'rent': 550.0,
+        'status': 'Occupied',
+      },
+      {
+        'code': '102',
+        'block': 'Block A',
+        'floor': 'Floor 1',
+        'area': 52.0,
+        'rent': 620.0,
+        'status': 'Occupied',
+      },
+      {
+        'code': '201',
+        'block': 'Block B',
+        'floor': 'Floor 2',
+        'area': 65.0,
+        'rent': 750.0,
+        'status': 'Occupied',
+      },
+      {
+        'code': '202',
+        'block': 'Block B',
+        'floor': 'Floor 2',
+        'area': 60.0,
+        'rent': 700.0,
+        'status': 'Vacant',
+      },
     ];
     for (final s in samples) {
       batch.insert('rooms', s);
@@ -182,7 +224,10 @@ class Store {
     final inserted = await rooms();
     if (inserted.length >= 3) {
       // Room 101: 3-month agreement expiring in 10 days, payment up to date
-      final start1 = DateHelpers.addMonths(today, -3).add(const Duration(days: 10));
+      final start1 = DateHelpers.addMonths(
+        today,
+        -3,
+      ).add(const Duration(days: 10));
       final end1 = DateHelpers.addMonths(start1, 3);
       await upsertTenant(inserted[0].id!, {
         'name': 'Sample Tenant A',
@@ -217,7 +262,10 @@ class Store {
       });
 
       // Room 201: 3-month agreement already expired
-      final start3 = DateHelpers.addMonths(today, -3).subtract(const Duration(days: 4));
+      final start3 = DateHelpers.addMonths(
+        today,
+        -3,
+      ).subtract(const Duration(days: 4));
       final end3 = DateHelpers.addMonths(start3, 3);
       await upsertTenant(inserted[2].id!, {
         'name': 'Sample Tenant C',

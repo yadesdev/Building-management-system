@@ -78,6 +78,8 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
         floor: result['floor'] as String,
         area: (result['area'] as num).toDouble(),
         rent: (result['rent'] as num).toDouble(),
+        vatRegistered: result['vat_registered'] as bool? ?? false,
+        vatRate: (result['vat_rate'] as num?)?.toDouble() ?? 15,
         status: room.isOccupied ? 'Occupied' : 'Vacant',
         imagePath: result['image_path'] as String?,
         roomNotes: result['room_notes'] as String?,
@@ -331,6 +333,8 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
           floor: room.floor,
           area: room.area,
           rent: room.rent,
+          vatRegistered: room.vatRegistered,
+          vatRate: room.vatRate,
           status: room.isOccupied ? 'Occupied' : 'Vacant',
           imagePath: path,
           roomNotes: room.roomNotes,
@@ -487,18 +491,25 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
 
   Widget _buildAlertBanner(Room room, int? daysLeft, int overdueDays) {
     final messages = <String>[];
+    final amharic = context.l10n.locale.languageCode == 'am';
     if (room.isAgreementExpired() && daysLeft != null) {
       messages.add(
-        'Office ${room.code} rental agreement expired on ${room.tenantEndDate} (${daysLeft.abs()} days ago).',
+        amharic
+            ? 'ክፍል ${room.code} የኪራይ ስምምነቱ በ ${room.tenantEndDate} አብቅቷል (${daysLeft.abs()} ቀናት በፊት).'
+            : 'Office ${room.code} rental agreement expired on ${room.tenantEndDate} (${daysLeft.abs()} days ago).',
       );
     } else if (room.isAgreementExpiringSoon() && daysLeft != null) {
       messages.add(
-        'Office ${room.code} has a rental agreement expiring after ${room.tenantEndDate} ($daysLeft days left).',
+        amharic
+            ? 'ክፍል ${room.code} የኪራይ ስምምነቱ በ ${room.tenantEndDate} ያበቃል ($daysLeft ቀናት ቀርተዋል).'
+            : 'Office ${room.code} has a rental agreement expiring after ${room.tenantEndDate} ($daysLeft days left).',
       );
     }
     if (room.isPaymentOverdue()) {
       messages.add(
-        'Rent payment passed due date (${room.nextPaymentDate}) by $overdueDays days.',
+        amharic
+            ? 'የኪራይ ክፍያው በ ${room.nextPaymentDate} ዘግይቷል ($overdueDays ቀናት).'
+            : 'Rent payment passed due date (${room.nextPaymentDate}) by $overdueDays days.',
       );
     }
 
@@ -599,7 +610,14 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
             ),
             const SizedBox(height: 14),
           ],
-          _infoRow('Monthly Rent', room.rent.toStringAsFixed(0)),
+          _infoRow(
+            'Monthly Rent',
+            room.vatRegistered
+                ? '${room.rent.toStringAsFixed(0)} + VAT ${room.vatAmount.toStringAsFixed(0)} = ${room.rentIncludingVat.toStringAsFixed(0)}'
+                : room.rent.toStringAsFixed(0),
+          ),
+          if (room.vatRegistered)
+            _infoRow('VAT', '${room.vatRate.toStringAsFixed(0)}%'),
           _infoRow('Area', '${room.area.toStringAsFixed(0)} m²'),
           _infoRow('Block / Floor', '${room.block} · ${room.floor}'),
           if (room.roomNotes != null && room.roomNotes!.isNotEmpty)

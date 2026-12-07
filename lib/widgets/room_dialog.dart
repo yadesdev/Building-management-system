@@ -58,11 +58,17 @@ class _RoomDialogState extends State<RoomDialog> {
 
   String? imagePath;
   String? error;
+  late bool vatRegistered;
+  late TextEditingController vatRate;
 
   @override
   void initState() {
     super.initState();
     imagePath = widget.existingRoom?.imagePath;
+    vatRegistered = widget.existingRoom?.vatRegistered ?? false;
+    vatRate = TextEditingController(
+      text: (widget.existingRoom?.vatRate ?? 15).toStringAsFixed(0),
+    );
   }
 
   @override
@@ -73,6 +79,7 @@ class _RoomDialogState extends State<RoomDialog> {
     area.dispose();
     rent.dispose();
     roomNotes.dispose();
+    vatRate.dispose();
     super.dispose();
   }
 
@@ -115,6 +122,8 @@ class _RoomDialogState extends State<RoomDialog> {
       'status': widget.existingRoom?.status ?? 'Vacant',
       'image_path': imagePath,
       'room_notes': roomNotes.text.trim(),
+      'vat_registered': vatRegistered,
+      'vat_rate': double.tryParse(vatRate.text.trim()) ?? 15,
     });
   }
 
@@ -167,6 +176,14 @@ class _RoomDialogState extends State<RoomDialog> {
                 ],
               ),
               _input(roomNotes, context.tr('roomNotes'), maxLines: 2),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('VAT registered'),
+                subtitle: const Text('Include VAT in the rent calculation'),
+                value: vatRegistered,
+                onChanged: (value) => setState(() => vatRegistered = value),
+              ),
+              if (vatRegistered) _input(vatRate, 'VAT rate (%)', number: true),
               const SizedBox(height: 6),
               Text(
                 context.tr('roomPhoto'),

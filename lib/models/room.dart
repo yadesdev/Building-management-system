@@ -8,6 +8,8 @@ class Room {
   final String floor;
   final double area;
   final double rent;
+  final bool vatRegistered;
+  final double vatRate;
   final String status;
   final String? imagePath;
   final String? roomNotes;
@@ -31,6 +33,8 @@ class Room {
     required this.floor,
     required this.area,
     required this.rent,
+    this.vatRegistered = false,
+    this.vatRate = 15,
     this.status = 'Vacant',
     this.imagePath,
     this.roomNotes,
@@ -57,6 +61,8 @@ class Room {
       floor: map['floor'] as String? ?? '',
       area: (map['area'] as num?)?.toDouble() ?? 0.0,
       rent: (map['rent'] as num?)?.toDouble() ?? 0.0,
+      vatRegistered: (map['vat_registered'] as int?) == 1,
+      vatRate: (map['vat_rate'] as num?)?.toDouble() ?? 15,
       status: map['status'] as String? ?? 'Vacant',
       imagePath: map['image_path'] as String?,
       roomNotes: map['room_notes'] as String?,
@@ -83,6 +89,8 @@ class Room {
       'floor': floor,
       'area': area,
       'rent': rent,
+      'vat_registered': vatRegistered ? 1 : 0,
+      'vat_rate': vatRate,
       'status': status,
       'image_path': imagePath,
       'notes': roomNotes,
@@ -128,6 +136,9 @@ class Room {
   bool isPaymentOverdue([DateTime? now]) => daysOverduePayment(now) > 0;
 
   /// Total value of the current rental agreement (monthly rent * agreement duration).
+  double get vatAmount => vatRegistered ? rent * vatRate / 100 : 0;
+  double get rentIncludingVat => rent + vatAmount;
+
   double get totalContractValue {
     if (!isOccupied) return 0.0;
     final months = durationMonths ?? 1;

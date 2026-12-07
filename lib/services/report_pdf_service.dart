@@ -52,7 +52,7 @@ class ReportPdfService {
     final periodLabel = filterMonths == null
         ? 'Full Agreement History'
         : 'Last $filterMonths Months';
-    final alerts = buildRoomAlerts([room], today);
+    final alerts = buildRoomAlerts([room], now: today);
     final profile = await BuildingProfileService.load();
 
     doc.addPage(
@@ -79,7 +79,12 @@ class ReportPdfService {
                     ['Room Code', room.code],
                     ['Block & Floor', '${room.block} / ${room.floor}'],
                     ['Area', '${room.area.toStringAsFixed(0)} m2'],
-                    ['Monthly Rent', room.rent.toStringAsFixed(2)],
+                    [
+                      'Monthly Rent',
+                      room.vatRegistered
+                          ? '${room.rent.toStringAsFixed(2)} + VAT ${room.vatAmount.toStringAsFixed(2)} = ${room.rentIncludingVat.toStringAsFixed(2)}'
+                          : room.rent.toStringAsFixed(2),
+                    ],
                     ['Status', room.effectiveStatus(today)],
                   ],
                 ),
@@ -102,6 +107,12 @@ class ReportPdfService {
                             (room.tenantIdNumber?.isNotEmpty == true)
                                 ? room.tenantIdNumber!
                                 : '-',
+                          ],
+                          [
+                            'VAT',
+                            room.vatRegistered
+                                ? '${room.vatRate.toStringAsFixed(0)}% Registered'
+                                : 'Not Registered',
                           ],
                           [
                             'Agreement Term',
@@ -289,7 +300,7 @@ class ReportPdfService {
       0,
       (s, p) => s + p.amount,
     );
-    final alerts = buildRoomAlerts(rooms, today);
+    final alerts = buildRoomAlerts(rooms, now: today);
     final profile = await BuildingProfileService.load();
 
     final Map<String, String> roomCodeById = {

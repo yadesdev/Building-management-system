@@ -64,6 +64,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
         floor: result['floor'] as String,
         area: (result['area'] as num).toDouble(),
         rent: (result['rent'] as num).toDouble(),
+        vatRegistered: result['vat_registered'] as bool? ?? false,
+        vatRate: (result['vat_rate'] as num?)?.toDouble() ?? 15,
         status: result['status'] as String? ?? 'Vacant',
         imagePath: result['image_path'] as String?,
         roomNotes: result['room_notes'] as String?,

@@ -34,7 +34,15 @@ class RoomAlert {
 }
 
 /// Builds all active agreement expiry and payment overdue alerts for a list of rooms.
-List<RoomAlert> buildRoomAlerts(List<Room> rooms, [DateTime? now]) {
+List<RoomAlert> buildRoomAlerts(
+  List<Room> rooms, {
+  DateTime? now,
+  String locale = 'en',
+}) {
+  final amharic = locale == 'am';
+  final tigrinya = locale == 'ti';
+  final oromo = locale == 'om';
+  final somali = locale == 'so';
   final alerts = <RoomAlert>[];
   for (final r in rooms) {
     if (!r.isOccupied) continue;
@@ -46,9 +54,18 @@ List<RoomAlert> buildRoomAlerts(List<Room> rooms, [DateTime? now]) {
         RoomAlert(
           room: r,
           type: 'expired',
-          badge: 'AGREEMENT EXPIRED',
-          message:
-              'Room ${r.code} (${r.tenantName}) rental agreement expired after ${r.tenantEndDate} (${daysLeft.abs()} days ago).',
+          badge: amharic
+              ? 'የኪራይ ስምምነት አብቅቷል'
+              : tigrinya
+              ? 'ስምምዕ ኪራይ ተወዲኡ'
+              : oromo
+              ? 'WALIIGALTEE XUMURAME'
+              : somali
+              ? 'HESHIISKA WAA DHAMAADAY'
+              : 'AGREEMENT EXPIRED',
+          message: amharic
+              ? 'ክፍል ${r.code} (${r.tenantName}) የኪራይ ስምምነቱ በ ${r.tenantEndDate} አብቅቷል (${daysLeft.abs()} ቀናት በፊት).'
+              : 'Office ${r.code} (${r.tenantName}) rental agreement expired after ${r.tenantEndDate} (${daysLeft.abs()} days ago).',
           color: const Color(0xffb91c1c),
           background: const Color(0xfffef2f2),
         ),
@@ -60,9 +77,18 @@ List<RoomAlert> buildRoomAlerts(List<Room> rooms, [DateTime? now]) {
         RoomAlert(
           room: r,
           type: 'expiring',
-          badge: 'EXPIRING SOON',
-          message:
-              'Room ${r.code} (${r.tenantName}) has a rental agreement expiring after ${r.tenantEndDate} ($whenText).',
+          badge: amharic
+              ? 'ስምምነት በቅርቡ ያበቃል'
+              : tigrinya
+              ? 'ስምምዕ ቀሪቡ ይውደእ'
+              : oromo
+              ? 'WALIIGALTEE YEROONIHI DHUFAA'
+              : somali
+              ? 'HESHIISKU DHAQSO AYUU DHAMAANAYAA'
+              : 'EXPIRING SOON',
+          message: amharic
+              ? 'ክፍል ${r.code} (${r.tenantName}) የኪራይ ስምምነቱ በ ${r.tenantEndDate} ያበቃል ($whenText).'
+              : 'Office ${r.code} (${r.tenantName}) has a rental agreement expiring after ${r.tenantEndDate} ($whenText).',
           color: const Color(0xffb45309),
           background: const Color(0xfffffbeb),
         ),
@@ -74,9 +100,18 @@ List<RoomAlert> buildRoomAlerts(List<Room> rooms, [DateTime? now]) {
         RoomAlert(
           room: r,
           type: 'overdue',
-          badge: 'PAYMENT OVERDUE',
-          message:
-              'Room ${r.code} (${r.tenantName}) monthly rent payment passed ${r.nextPaymentDate} ($overdueDays days overdue).',
+          badge: amharic
+              ? 'ክፍያ ዘግይቷል'
+              : tigrinya
+              ? 'ክፍሊት ዘገየ'
+              : oromo
+              ? 'KAFFALTIIN YEROODHAAN ALAA'
+              : somali
+              ? 'LACAGTA WAXAY DAHAY'
+              : 'PAYMENT OVERDUE',
+          message: amharic
+              ? 'ክፍል ${r.code} (${r.tenantName}) የወር ክፍያው በ ${r.nextPaymentDate} አልተከፈለም ($overdueDays ቀናት ዘግይቷል).'
+              : 'Office ${r.code} (${r.tenantName}) monthly rent payment passed ${r.nextPaymentDate} ($overdueDays days overdue).',
           color: const Color(0xffb91c1c),
           background: const Color(0xfffef2f2),
         ),
@@ -119,6 +154,8 @@ class DashboardScreen extends StatelessWidget {
         floor: result['floor'] as String,
         area: (result['area'] as num).toDouble(),
         rent: (result['rent'] as num).toDouble(),
+        vatRegistered: result['vat_registered'] as bool? ?? false,
+        vatRate: (result['vat_rate'] as num?)?.toDouble() ?? 15,
         status: result['status'] as String? ?? 'Vacant',
         imagePath: result['image_path'] as String?,
         roomNotes: result['room_notes'] as String?,
@@ -162,7 +199,10 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final alerts = buildRoomAlerts(rooms);
+    final alerts = buildRoomAlerts(
+      rooms,
+      locale: context.l10n.locale.languageCode,
+    );
     final occupancyPct = rooms.isEmpty ? 0.0 : (occupied / rooms.length) * 100;
 
     return ListView(

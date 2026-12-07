@@ -12,6 +12,8 @@ class BuildingProfile {
   final String email;
   final String taxId;
   final String managerName;
+  final bool vatRegistered;
+  final double vatRate;
 
   const BuildingProfile({
     this.name = '',
@@ -20,17 +22,21 @@ class BuildingProfile {
     this.email = '',
     this.taxId = '',
     this.managerName = '',
+    this.vatRegistered = false,
+    this.vatRate = 15,
   });
 
   bool get isConfigured => name.trim().isNotEmpty;
 
-  Map<String, String> toMap() => {
+  Map<String, dynamic> toMap() => {
     'name': name,
     'address': address,
     'phone': phone,
     'email': email,
     'taxId': taxId,
     'managerName': managerName,
+    'vatRegistered': vatRegistered,
+    'vatRate': vatRate,
   };
 
   factory BuildingProfile.fromMap(Map<Object?, Object?> map) => BuildingProfile(
@@ -40,6 +46,8 @@ class BuildingProfile {
     email: map['email']?.toString() ?? '',
     taxId: map['taxId']?.toString() ?? '',
     managerName: map['managerName']?.toString() ?? '',
+    vatRegistered: map['vatRegistered'] == true,
+    vatRate: (map['vatRate'] as num?)?.toDouble() ?? 15,
   );
 }
 

@@ -26,6 +26,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _email = TextEditingController();
   final _taxId = TextEditingController();
   final _manager = TextEditingController();
+  final _vatRate = TextEditingController(text: '15');
+  bool _vatRegistered = false;
 
   @override
   void initState() {
@@ -46,6 +48,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _email.text = profile.email;
       _taxId.text = profile.taxId;
       _manager.text = profile.managerName;
+      _vatRegistered = profile.vatRegistered;
+      _vatRate.text = profile.vatRate.toStringAsFixed(0);
     });
   }
 
@@ -57,6 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _email.dispose();
     _taxId.dispose();
     _manager.dispose();
+    _vatRate.dispose();
     super.dispose();
   }
 
@@ -285,6 +290,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       email: _email.text.trim(),
       taxId: _taxId.text.trim(),
       managerName: _manager.text.trim(),
+      vatRegistered: _vatRegistered,
+      vatRate: double.tryParse(_vatRate.text.trim()) ?? 15,
     );
     await BuildingProfileService.save(profile);
     if (!mounted) return;
@@ -352,6 +359,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Building is VAT registered'),
+            value: _vatRegistered,
+            onChanged: (value) => setState(() => _vatRegistered = value),
+          ),
+          if (_vatRegistered)
+            _profileField(_vatRate, 'VAT rate (%)', Icons.percent_rounded),
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerRight,
@@ -392,6 +407,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       floor: roomMap['floor'] as String? ?? 'Floor 1',
       area: (roomMap['area'] as num?)?.toDouble() ?? 0,
       rent: (roomMap['rent'] as num?)?.toDouble() ?? 0,
+      vatRegistered: roomMap['vat_registered'] as bool? ?? false,
+      vatRate: (roomMap['vat_rate'] as num?)?.toDouble() ?? 15,
       status: roomMap['status'] as String? ?? 'Vacant',
       imagePath: roomMap['image_path'] as String?,
       roomNotes: roomMap['room_notes'] as String?,

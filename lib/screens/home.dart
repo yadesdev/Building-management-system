@@ -359,7 +359,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       buildWhen: (_, curr) => curr is RoomLoaded,
                       builder: (context, state) {
                         final alerts = state is RoomLoaded
-                            ? buildRoomAlerts(state.rooms)
+                            ? buildRoomAlerts(
+                                state.rooms,
+                                locale: context.l10n.locale.languageCode,
+                              )
                             : const <RoomAlert>[];
                         return LayoutBuilder(
                           builder: (context, headerConstraints) {
