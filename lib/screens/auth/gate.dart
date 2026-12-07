@@ -34,7 +34,6 @@ class _GateViewState extends State<_GateView> {
   bool signedIn = false;
   bool checkingRememberedLogin = false;
   bool rememberedLoginChecked = false;
-  bool automaticSignInPending = false;
   bool? accountConfigured;
 
   @override
@@ -44,21 +43,15 @@ class _GateViewState extends State<_GateView> {
         if (state is AuthConfigStatus) {
           accountConfigured = state.isConfigured;
         }
-        if (state is AuthConfigStatus &&
-            state.isConfigured &&
-            !rememberedLoginChecked) {
+        if (state is AuthConfigStatus && !rememberedLoginChecked) {
           rememberedLoginChecked = true;
-          setState(() => checkingRememberedLogin = true);
-          unawaited(_tryRememberedSignIn(context));
+          if (state.isConfigured) {
+            setState(() => checkingRememberedLogin = true);
+            unawaited(_restoreRememberedSession(context));
+          }
           return;
         }
-        if (state is AuthAuthenticated && automaticSignInPending) {
-          automaticSignInPending = false;
-          setState(() => signedIn = true);
-        } else if (state is AuthError && automaticSignInPending) {
-          automaticSignInPending = false;
-          unawaited(_clearRememberedLogin(context));
-        } else if (state is AuthUnauthenticated) {
+        if (state is AuthUnauthenticated) {
           setState(() => signedIn = false);
           unawaited(_clearRememberedLogin(context));
         }
@@ -73,9 +66,7 @@ class _GateViewState extends State<_GateView> {
 
           // Keep the login form mounted while a manual sign-in is in progress.
           if (state is AuthLoading) {
-            if (accountConfigured != null &&
-                !checkingRememberedLogin &&
-                !automaticSignInPending) {
+            if (accountConfigured != null && !checkingRememberedLogin) {
               return AuthPage(
                 firstRun: !accountConfigured!,
                 onSuccess: () => setState(() => signedIn = true),
@@ -84,6 +75,10 @@ class _GateViewState extends State<_GateView> {
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
             );
+          }
+
+          if (signedIn) {
+            return const HomeScreen();
           }
 
           // Check configuration result
@@ -101,11 +96,6 @@ class _GateViewState extends State<_GateView> {
                 onSuccess: () => setState(() => signedIn = true),
               );
             }
-          }
-
-          // Authenticated - show home
-          if (signedIn) {
-            return const HomeScreen();
           }
 
           // Error state - show sign-in page with error
@@ -126,20 +116,14 @@ class _GateViewState extends State<_GateView> {
     );
   }
 
-  Future<void> _tryRememberedSignIn(BuildContext context) async {
+  Future<void> _restoreRememberedSession(BuildContext context) async {
     try {
-      final credentials = await RememberedLoginService.load();
+      final remembered = await RememberedLoginService.isRemembered();
       if (!mounted || !context.mounted) return;
-      setState(() => checkingRememberedLogin = false);
-      if (credentials == null) return;
-
-      automaticSignInPending = true;
-      context.read<AuthBloc>().add(
-        AuthSignIn(
-          username: credentials.username,
-          password: credentials.password,
-        ),
-      );
+      setState(() {
+        checkingRememberedLogin = false;
+        signedIn = remembered;
+      });
     } catch (error) {
       if (!mounted || !context.mounted) return;
       setState(() => checkingRememberedLogin = false);

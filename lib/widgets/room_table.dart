@@ -192,6 +192,16 @@ class RoomTable extends StatelessWidget {
               context.tr('monthlyRent'),
               room.rent.toStringAsFixed(0),
             ),
+            if (room.vatRegistered) ...[
+              _compactDetail(
+                context.tr('vat'),
+                room.vatAmount.toStringAsFixed(2),
+              ),
+              _compactDetail(
+                context.tr('includingVat'),
+                room.rentIncludingVat.toStringAsFixed(2),
+              ),
+            ],
             if (room.isOccupied) ...[
               _compactDetail(
                 context.tr('agreement'),
@@ -397,9 +407,31 @@ class RoomTable extends StatelessWidget {
                   : const Text('—', style: TextStyle(color: Colors.black38)),
             ),
             Expanded(
-              child: Text(
-                r.rent.toStringAsFixed(0),
-                style: const TextStyle(fontWeight: FontWeight.w600),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    r.rent.toStringAsFixed(0),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (r.vatRegistered)
+                    Text(
+                      '${context.tr('vat')}: ${r.vatAmount.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Colors.black54,
+                      ),
+                    ),
+                  if (r.vatRegistered)
+                    Text(
+                      '${context.tr('includingVat')}: ${r.rentIncludingVat.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Colors.black54,
+                      ),
+                    ),
+                ],
               ),
             ),
             Expanded(

@@ -10,7 +10,6 @@ import '../localization/app_localizations.dart';
 import '../utils/constants.dart';
 import '../widgets/right_side_sheet.dart';
 import '../widgets/room_detail_dialog.dart';
-import 'auth/gate.dart';
 import 'dashboard.dart';
 import 'help.dart';
 import 'rooms.dart';
@@ -438,11 +437,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                     onPressed: () {
                                       context.read<AuthBloc>().add(
                                         AuthSignOut(),
-                                      );
-                                      Navigator.of(context).pushReplacement(
-                                        MaterialPageRoute(
-                                          builder: (_) => const Gate(),
-                                        ),
                                       );
                                     },
                                     icon: const Icon(Icons.logout_rounded),

@@ -18,6 +18,7 @@ void main() {
       floor: 'Floor 1',
       area: 42,
       rent: 12000,
+      vatRegistered: true,
       tenantName: 'Test Tenant',
       tenantEndDate: '2027-01-15',
     );
@@ -40,6 +41,8 @@ void main() {
 
     expect(find.text('A-101'), findsOneWidget);
     expect(find.text('Test Tenant'), findsOneWidget);
+    expect(find.text('VAT'), findsOneWidget);
+    expect(find.text('1800.00'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

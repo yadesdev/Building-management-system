@@ -139,6 +139,13 @@ class DashboardScreen extends StatelessWidget {
   int get vacant => rooms.length - occupied;
   double get monthlyRent =>
       rooms.fold<double>(0, (s, r) => s + (r.isOccupied ? r.rent : 0));
+  double get monthlyVat => rooms.fold<double>(
+    0,
+    (sum, room) =>
+        sum + (room.isOccupied && room.vatRegistered ? room.vatAmount : 0),
+  );
+  int get vatRegisteredOffices =>
+      rooms.where((room) => room.isOccupied && room.vatRegistered).length;
   double get potentialMonthlyRent =>
       rooms.fold<double>(0, (s, r) => s + r.rent);
   double get totalContractValue =>
@@ -278,6 +285,14 @@ class DashboardScreen extends StatelessWidget {
               value: totalContractValue.toStringAsFixed(0),
               subtitle: 'Collected: ${totalCollected.toStringAsFixed(0)}',
               icon: Icons.account_balance_wallet_rounded,
+            ),
+            MetricCard(
+              label: context.tr('vatThisMonth'),
+              value: monthlyVat.toStringAsFixed(2),
+              subtitle:
+                  '$vatRegisteredOffices ${context.tr('vatRegisteredOffices')}',
+              icon: Icons.receipt_long_rounded,
+              accentColor: const Color(0xff7c5e10),
             ),
           ],
         ),

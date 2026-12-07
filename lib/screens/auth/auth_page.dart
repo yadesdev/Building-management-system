@@ -301,11 +301,7 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _updateRememberedLogin() async {
     try {
-      if (rememberLogin) {
-        await RememberedLoginService.save(user.text.trim(), pass.text);
-      } else {
-        await RememberedLoginService.clear();
-      }
+      await RememberedLoginService.setRemembered(rememberLogin);
     } catch (error) {
       if (!mounted || !context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

@@ -1,34 +1,20 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
-class RememberedLogin {
-  final String username;
-  final String password;
-
-  const RememberedLogin({required this.username, required this.password});
-}
+import 'package:shared_preferences/shared_preferences.dart';
 
 class RememberedLoginService {
-  static const _storage = FlutterSecureStorage();
-  static const _usernameKey = 'remembered_username';
-  static const _passwordKey = 'remembered_password';
+  static const _rememberedSessionKey = 'remembered_session';
 
-  static Future<RememberedLogin?> load() async {
-    final username = await _storage.read(key: _usernameKey);
-    final password = await _storage.read(key: _passwordKey);
-    if (username == null || username.isEmpty || password == null) {
-      await clear();
-      return null;
+  static Future<bool> isRemembered() async {
+    final preferences = await SharedPreferences.getInstance();
+    return preferences.getBool(_rememberedSessionKey) ?? false;
+  }
+
+  static Future<void> setRemembered(bool remembered) async {
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setBool(_rememberedSessionKey, remembered);
+    if (!saved) {
+      throw StateError('Could not save the remember-me setting.');
     }
-    return RememberedLogin(username: username, password: password);
   }
 
-  static Future<void> save(String username, String password) async {
-    await _storage.write(key: _usernameKey, value: username);
-    await _storage.write(key: _passwordKey, value: password);
-  }
-
-  static Future<void> clear() async {
-    await _storage.delete(key: _usernameKey);
-    await _storage.delete(key: _passwordKey);
-  }
+  static Future<void> clear() => setRemembered(false);
 }
