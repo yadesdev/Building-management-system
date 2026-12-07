@@ -43,7 +43,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showNotificationsDialog(BuildContext context, List<RoomAlert> alerts) {
-    final roomBloc = context.read<RoomBloc>();
     showRightSideSheet<void>(
       context: context,
       width: 520,
@@ -115,16 +114,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           onPressed: () {
                             Navigator.pop(sheetCtx);
                             if (alert.room.id != null) {
-                              showRightSideSheet<void>(
-                                context: context,
-                                width: 780,
-                                builder: (_) => BlocProvider.value(
-                                  value: roomBloc,
-                                  child: RoomDetailDialog(
-                                    roomId: alert.room.id!,
-                                    initialRoom: alert.room,
-                                  ),
-                                ),
+                              RoomDetailDialog.show(
+                                context,
+                                roomId: alert.room.id!,
+                                initialRoom: alert.room,
                               );
                             }
                           },

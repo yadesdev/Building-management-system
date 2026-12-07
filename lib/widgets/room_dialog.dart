@@ -20,10 +20,12 @@ class RoomDialog extends StatefulWidget {
   static Future<Map<String, Object?>?> show(
     BuildContext context, {
     Room? existingRoom,
+    bool replaceCurrent = false,
   }) {
     return showRightSideSheet<Map<String, Object?>>(
       context: context,
       width: 500,
+      replaceCurrent: replaceCurrent,
       builder: (_) => RoomDialog(existingRoom: existingRoom),
     );
   }

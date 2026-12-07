@@ -34,10 +34,12 @@ class ReportPreviewSheet extends StatefulWidget {
     required Room room,
     required List<Payment> payments,
     int? initialMonths,
+    bool replaceCurrent = false,
   }) {
     return showRightSideSheet(
       context: context,
       width: 780,
+      replaceCurrent: replaceCurrent,
       builder: (_) => ReportPreviewSheet(
         room: room,
         payments: payments,

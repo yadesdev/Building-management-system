@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
@@ -8,6 +9,7 @@ import '../models/room.dart';
 import '../screens/dashboard.dart';
 import '../utils/date_helpers.dart';
 import 'building_profile_service.dart';
+import 'local_file_service.dart';
 
 /// Generates printable PDF documents and CSV exports for rooms and building analytics.
 class ReportPdfService {
@@ -54,6 +56,15 @@ class ReportPdfService {
         : 'Last $filterMonths ${filterMonths == 1 ? 'Month' : 'Months'}';
     final alerts = buildRoomAlerts([room], now: today);
     final profile = await BuildingProfileService.load();
+    final reportImages = <MapEntry<String, pw.MemoryImage>>[];
+    final officePhoto = await _loadReportImage(room.imagePath);
+    if (officePhoto != null) {
+      reportImages.add(MapEntry('Office Photo', officePhoto));
+    }
+    final tenantIdImage = await _loadReportImage(room.identityPath);
+    if (tenantIdImage != null) {
+      reportImages.add(MapEntry('Tenant ID / Passport', tenantIdImage));
+    }
 
     doc.addPage(
       pw.MultiPage(
@@ -68,6 +79,31 @@ class ReportPdfService {
                 'Rental Statement | Office ${room.code}\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' | ' : ''}${profile.phone}',
             metaRight: 'Date: $todayStr\nScope: $periodLabel',
           ),
+          if (reportImages.isNotEmpty) ...[
+            pw.SizedBox(height: 14),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: _lightBg,
+                border: pw.Border.all(color: _border),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  for (var index = 0; index < reportImages.length; index++) ...[
+                    if (index > 0) pw.SizedBox(width: 12),
+                    pw.Expanded(
+                      child: _reportImageCard(
+                        reportImages[index].key,
+                        reportImages[index].value,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           pw.SizedBox(height: 16),
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -264,6 +300,33 @@ class ReportPdfService {
     );
 
     return doc.save();
+  }
+
+  static Future<pw.MemoryImage?> _loadReportImage(String? path) async {
+    if (path == null || !LocalFileService.isImagePath(path)) return null;
+    return pw.MemoryImage(await File(path).readAsBytes());
+  }
+
+  static pw.Widget _reportImageCard(String label, pw.MemoryImage image) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          label,
+          style: pw.TextStyle(
+            fontSize: 9,
+            fontWeight: pw.FontWeight.bold,
+            color: _muted,
+          ),
+        ),
+        pw.SizedBox(height: 5),
+        pw.ClipRRect(
+          horizontalRadius: 4,
+          verticalRadius: 4,
+          child: pw.Image(image, height: 92, fit: pw.BoxFit.cover),
+        ),
+      ],
+    );
   }
 
   /// Generates a printable general building summary, analytics, and payment report PDF.

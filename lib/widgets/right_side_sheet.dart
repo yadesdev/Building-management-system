@@ -10,9 +10,9 @@ Future<T?> showRightSideSheet<T>({
   required WidgetBuilder builder,
   double width = 540,
   bool barrierDismissible = true,
+  bool replaceCurrent = false,
 }) {
-  return showGeneralDialog<T>(
-    context: context,
+  final route = RawDialogRoute<T>(
     barrierDismissible: barrierDismissible,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black38,
@@ -64,6 +64,10 @@ Future<T?> showRightSideSheet<T>({
       );
     },
   );
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return replaceCurrent
+      ? navigator.pushReplacement<T, Object?>(route)
+      : navigator.push<T>(route);
 }
 
 /// Standard header / body / footer layout for right-side slide forms and detail sheets.

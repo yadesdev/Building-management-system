@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -171,6 +172,45 @@ void main() {
         final csv = ReportPdfService.buildBuildingCsv([room], now);
         expect(csv, contains('"101"'));
         expect(csv, contains('"Alice"'));
+      },
+    );
+
+    test(
+      'embeds attached office and tenant ID images in the room PDF',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'room_report_images',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final imageBytes = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+        );
+        final officeImage = File('${tempDir.path}/office.png');
+        final tenantIdImage = File('${tempDir.path}/tenant-id.png');
+        await officeImage.writeAsBytes(imageBytes);
+        await tenantIdImage.writeAsBytes(imageBytes);
+
+        final pdf = await ReportPdfService.buildRoomReportPdf(
+          Room(
+            code: '101',
+            block: 'Block A',
+            floor: 'Floor 1',
+            area: 45,
+            rent: 500,
+            status: 'Occupied',
+            tenantName: 'Alice',
+            imagePath: officeImage.path,
+            identityPath: tenantIdImage.path,
+          ),
+          const [],
+        );
+
+        final pdfContent = latin1.decode(pdf);
+        expect(pdfContent, contains('/Subtype/Image'));
+        expect(
+          pdfContent.split('/Subtype/Image').length - 1,
+          greaterThanOrEqualTo(2),
+        );
       },
     );
   });

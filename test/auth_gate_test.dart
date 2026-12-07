@@ -16,7 +16,10 @@ void main() {
     SharedPreferences.setMockInitialValues({'remembered_session': true});
     await Store.open(customPath: inMemoryDatabasePath);
     await Store.createUser('test-user', 'test-password');
-    addTearDown(() async => Store.db.close());
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await Store.db.close();
+    });
 
     await tester.pumpWidget(
       AppLocalizations(

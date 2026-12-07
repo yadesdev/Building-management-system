@@ -24,11 +24,13 @@ import 'tenant_dialog.dart';
 class RoomDetailDialog extends StatefulWidget {
   final int roomId;
   final Room initialRoom;
+  final BuildContext hostContext;
 
   const RoomDetailDialog({
     super.key,
     required this.roomId,
     required this.initialRoom,
+    required this.hostContext,
   });
 
   static Future<void> show(
@@ -37,12 +39,17 @@ class RoomDetailDialog extends StatefulWidget {
     required Room initialRoom,
   }) {
     final roomBloc = context.read<RoomBloc>();
+    final width = MediaQuery.sizeOf(context).width;
     return showRightSideSheet<void>(
       context: context,
-      width: 780,
+      width: width >= 900 ? width * 0.52 : 780,
       builder: (_) => BlocProvider.value(
         value: roomBloc,
-        child: RoomDetailDialog(roomId: roomId, initialRoom: initialRoom),
+        child: RoomDetailDialog(
+          roomId: roomId,
+          initialRoom: initialRoom,
+          hostContext: context,
+        ),
       ),
     );
   }
@@ -69,8 +76,12 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
   }
 
   Future<void> _editRoom(Room room) async {
-    final result = await RoomDialog.show(context, existingRoom: room);
-    if (result != null && mounted) {
+    final result = await RoomDialog.show(
+      context,
+      existingRoom: room,
+      replaceCurrent: true,
+    );
+    if (result != null && widget.hostContext.mounted) {
       final updated = Room(
         id: room.id,
         code: result['code'] as String,
@@ -84,7 +95,9 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
         imagePath: result['image_path'] as String?,
         roomNotes: result['room_notes'] as String?,
       );
-      context.read<RoomBloc>().add(RoomUpdate(id: room.id!, room: updated));
+      widget.hostContext.read<RoomBloc>().add(
+        RoomUpdate(id: room.id!, room: updated),
+      );
     }
   }
 
@@ -116,10 +129,14 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
   }
 
   Future<void> _editTenant(Room room) async {
-    final result = await TenantDialog.show(context, room: room);
-    if (result != null && mounted) {
+    final result = await TenantDialog.show(
+      context,
+      room: room,
+      replaceCurrent: true,
+    );
+    if (result != null && widget.hostContext.mounted) {
       final remove = result['remove'] == true;
-      context.read<RoomBloc>().add(
+      widget.hostContext.read<RoomBloc>().add(
         RoomUpsertTenant(
           roomId: room.id!,
           data: {
@@ -197,6 +214,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     final confirmed = await showRightSideSheet<bool>(
       context: context,
       width: 450,
+      replaceCurrent: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => RightSideSheetLayout(
           title: 'Record Rent Payment',
@@ -291,7 +309,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     amountController.dispose();
     notesController.dispose();
 
-    if (confirmed == true && mounted) {
+    if (confirmed == true && widget.hostContext.mounted) {
       final today = DateHelpers.today();
       final currentDue = room.nextPaymentDateParsed;
       final base = (currentDue != null && currentDue.isAfter(today))
@@ -299,7 +317,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
           : today;
       final newNextDue = DateHelpers.addMonths(base, periodMonths);
 
-      context.read<RoomBloc>().add(
+      widget.hostContext.read<RoomBloc>().add(
         RoomRecordPayment(
           roomId: room.id!,
           tenantName: room.tenantName ?? '',
@@ -386,6 +404,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
         final overdueDays = room.daysOverduePayment();
         final status = room.effectiveStatus();
         final (bg, fg) = _statusColors(status);
+        final compactHeader = MediaQuery.sizeOf(context).width < 1150;
 
         return RightSideSheetLayout(
           title: '${context.tr('room')} ${room.code}',
@@ -408,22 +427,41 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
             ),
           ),
           headerActions: [
-            OutlinedButton.icon(
-              onPressed: () => ReportPreviewSheet.openForRoom(
-                context,
-                room: room,
-                payments: payments,
+            if (compactHeader) ...[
+              IconButton(
+                tooltip: context.tr('reportPdf'),
+                onPressed: () => ReportPreviewSheet.openForRoom(
+                  context,
+                  room: room,
+                  payments: payments,
+                  replaceCurrent: true,
+                ),
+                icon: const Icon(Icons.print_outlined),
               ),
-              icon: const Icon(Icons.print_outlined, size: 17),
-              label: Text(context.tr('reportPdf')),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: () => _editRoom(room),
-              icon: const Icon(Icons.edit_outlined, size: 17),
-              label: Text(context.tr('editRoomTitle')),
-            ),
-            const SizedBox(width: 4),
+              IconButton(
+                tooltip: context.tr('editRoomTitle'),
+                onPressed: () => _editRoom(room),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ] else ...[
+              OutlinedButton.icon(
+                onPressed: () => ReportPreviewSheet.openForRoom(
+                  context,
+                  room: room,
+                  payments: payments,
+                  replaceCurrent: true,
+                ),
+                icon: const Icon(Icons.print_outlined, size: 17),
+                label: Text(context.tr('reportPdf')),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => _editRoom(room),
+                icon: const Icon(Icons.edit_outlined, size: 17),
+                label: Text(context.tr('editRoomTitle')),
+              ),
+              const SizedBox(width: 4),
+            ],
             IconButton(
               tooltip: context.tr('deleteRoom'),
               onPressed: () => _deleteRoom(room),
@@ -801,12 +839,6 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     final durationLabel = room.durationMonths != null
         ? '${room.durationMonths} Months'
         : 'Custom';
-    final remainingText = daysLeft == null
-        ? '—'
-        : (daysLeft < 0
-              ? 'Expired ${daysLeft.abs()} days ago'
-              : '$daysLeft days remaining');
-
     return _card(
       title: 'Tenant & Lease',
       trailing: TextButton.icon(
@@ -835,7 +867,14 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
           const Divider(height: 20),
           _infoRow('Agreement Duration', durationLabel),
           _infoRow('Start Date', room.tenantStartDate ?? '—'),
-          _infoRow('End Date', '${room.tenantEndDate ?? '—'} ($remainingText)'),
+          _infoRow('End Date', room.tenantEndDate ?? '—'),
+          if (daysLeft != null) ...[
+            const SizedBox(height: 2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _renewalStatus(daysLeft),
+            ),
+          ],
           _infoRow(
             'Total Agreement Value',
             room.totalContractValue.toStringAsFixed(0),
@@ -866,6 +905,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                   room: room,
                   payments: payments,
                   initialMonths: 3,
+                  replaceCurrent: true,
                 ),
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                 label: const Text('3-Mo Report / PDF'),
@@ -883,6 +923,44 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _renewalStatus(int daysLeft) {
+    final isExpired = daysLeft < 0;
+    final isUrgent = daysLeft <= 5;
+    final color = isExpired
+        ? const Color(0xffb91c1c)
+        : isUrgent
+        ? const Color(0xffb45309)
+        : const Color(0xff287354);
+    final background = isExpired
+        ? const Color(0xfffee2e2)
+        : isUrgent
+        ? const Color(0xfffef3c7)
+        : const Color(0xffe8f4ef);
+    final label = isExpired
+        ? context
+              .tr(daysLeft.abs() == 1 ? 'expiredOneDayAgo' : 'expiredDaysAgo')
+              .replaceAll('{days}', '${daysLeft.abs()}')
+        : daysLeft == 0
+        ? 'Renewal due today'
+        : 'Renews in $daysLeft day${daysLeft == 1 ? '' : 's'}';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
