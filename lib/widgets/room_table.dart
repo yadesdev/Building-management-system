@@ -1,0 +1,297 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../models/room.dart';
+import '../localization/app_localizations.dart';
+import '../services/local_file_service.dart';
+import '../utils/constants.dart';
+import 'room_detail_dialog.dart';
+
+class RoomTable extends StatelessWidget {
+  final List<Room> rooms;
+  final ValueChanged<Room>? onRoomTap;
+  final bool shrinkWrap;
+  final String emptyMessage;
+
+  const RoomTable({
+    super.key,
+    required this.rooms,
+    this.onRoomTap,
+    this.shrinkWrap = false,
+    this.emptyMessage =
+        'No rooms yet. Click "Add space" to add your first room.',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final listWidget = rooms.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.meeting_room_outlined,
+                    size: 42,
+                    color: Colors.black26,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    emptyMessage,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.black54),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : ListView.builder(
+            shrinkWrap: shrinkWrap,
+            physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+            itemCount: rooms.length,
+            itemBuilder: (context, i) => _buildRow(context, rooms[i]),
+          );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.borderColor),
+      ),
+      child: Column(
+        mainAxisSize: shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          Container(
+            height: 47,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.borderColor)),
+            ),
+            child: Row(
+              children: [
+                Expanded(flex: 2, child: _tableHeader(context.tr('space'))),
+                Expanded(flex: 2, child: _tableHeader(context.tr('tenant'))),
+                Expanded(flex: 2, child: _tableHeader(context.tr('agreement'))),
+                Expanded(
+                  child: _tableHeader(context.tr('monthlyRent').toUpperCase()),
+                ),
+                Expanded(flex: 2, child: _tableHeader(context.tr('status'))),
+                const SizedBox(width: 42),
+              ],
+            ),
+          ),
+          if (shrinkWrap) listWidget else Expanded(child: listWidget),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRow(BuildContext context, Room r) {
+    final isOccupied = r.isOccupied;
+    final status = r.effectiveStatus();
+    final (badgeBg, badgeFg) = _statusColors(status);
+    final hasPhoto = LocalFileService.isImagePath(r.imagePath);
+    final hasDocs =
+        (r.agreementPath?.isNotEmpty ?? false) ||
+        (r.identityPath?.isNotEmpty ?? false);
+
+    return InkWell(
+      onTap: () => _handleTap(context, r),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0xfff0f2f1))),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: Row(
+                children: [
+                  if (hasPhoto) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        File(r.imagePath!),
+                        width: 38,
+                        height: 38,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox(
+                          width: 38,
+                          height: 38,
+                          child: Icon(Icons.broken_image_outlined, size: 18),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                r.code,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (hasDocs) ...[
+                              const SizedBox(width: 6),
+                              const Icon(
+                                Icons.attach_file_rounded,
+                                size: 14,
+                                color: AppColors.primary,
+                              ),
+                            ],
+                          ],
+                        ),
+                        Text(
+                          '${r.block} · ${r.floor} · ${r.area.toStringAsFixed(0)} m²',
+                          style: const TextStyle(
+                            color: Colors.black45,
+                            fontSize: 12,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isOccupied ? r.tenantName! : '—',
+                    style: TextStyle(
+                      fontWeight: isOccupied
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: isOccupied ? Colors.black87 : Colors.black38,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (isOccupied && (r.tenantPhone?.isNotEmpty ?? false))
+                    Text(
+                      r.tenantPhone!,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.black45,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: isOccupied
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${r.durationMonths ?? 3} Months',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          'Ends ${r.tenantEndDate ?? '—'}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.black54,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    )
+                  : const Text('—', style: TextStyle(color: Colors.black38)),
+            ),
+            Expanded(
+              child: Text(
+                r.rent.toStringAsFixed(0),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    status,
+                    style: TextStyle(
+                      color: badgeFg,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Open room details & documents',
+              onPressed: () => _handleTap(context, r),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _handleTap(BuildContext context, Room room) {
+    if (onRoomTap != null) {
+      onRoomTap!(room);
+      return;
+    }
+    if (room.id == null) return;
+    RoomDetailDialog.show(context, roomId: room.id!, initialRoom: room);
+  }
+
+  static (Color, Color) _statusColors(String status) {
+    switch (status) {
+      case 'Agreement Expired':
+      case 'Payment Overdue':
+        return (const Color(0xfffee2e2), const Color(0xffb91c1c));
+      case 'Expiring Soon':
+        return (const Color(0xfffef3c7), const Color(0xffb45309));
+      case 'Occupied':
+        return (const Color(0xffe8f4ef), const Color(0xff287354));
+      default:
+        return (const Color(0xfff2f3f2), Colors.black54);
+    }
+  }
+
+  static Widget _tableHeader(String text) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      color: Colors.black45,
+    ),
+  );
+}

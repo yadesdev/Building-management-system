@@ -1,0 +1,145 @@
+import '../utils/date_helpers.dart';
+
+/// Model representing a rental space/room in the building.
+class Room {
+  final int? id;
+  final String code;
+  final String block;
+  final String floor;
+  final double area;
+  final double rent;
+  final String status;
+  final String? imagePath;
+  final String? roomNotes;
+  final String? tenantName;
+  final String? tenantPhone;
+  final String? tenantEmail;
+  final String? tenantIdNumber;
+  final String? tenantStartDate;
+  final String? tenantEndDate;
+  final int? durationMonths;
+  final String? nextPaymentDate;
+  final String? lastPaidDate;
+  final String? agreementPath;
+  final String? identityPath;
+  final String? notes;
+
+  Room({
+    this.id,
+    required this.code,
+    required this.block,
+    required this.floor,
+    required this.area,
+    required this.rent,
+    this.status = 'Vacant',
+    this.imagePath,
+    this.roomNotes,
+    this.tenantName,
+    this.tenantPhone,
+    this.tenantEmail,
+    this.tenantIdNumber,
+    this.tenantStartDate,
+    this.tenantEndDate,
+    this.durationMonths,
+    this.nextPaymentDate,
+    this.lastPaidDate,
+    this.agreementPath,
+    this.identityPath,
+    this.notes,
+  });
+
+  /// Create a [Room] from a database row map.
+  factory Room.fromMap(Map<String, Object?> map) {
+    return Room(
+      id: map['id'] as int?,
+      code: map['code'] as String? ?? '',
+      block: map['block'] as String? ?? '',
+      floor: map['floor'] as String? ?? '',
+      area: (map['area'] as num?)?.toDouble() ?? 0.0,
+      rent: (map['rent'] as num?)?.toDouble() ?? 0.0,
+      status: map['status'] as String? ?? 'Vacant',
+      imagePath: map['image_path'] as String?,
+      roomNotes: map['room_notes'] as String?,
+      tenantName: map['tenant'] as String?,
+      tenantPhone: map['phone'] as String?,
+      tenantEmail: map['email'] as String?,
+      tenantIdNumber: map['id_number'] as String?,
+      tenantStartDate: map['start_date'] as String?,
+      tenantEndDate: map['end_date'] as String?,
+      durationMonths: (map['duration_months'] as num?)?.toInt(),
+      nextPaymentDate: map['next_payment_date'] as String?,
+      lastPaidDate: map['last_paid_date'] as String?,
+      agreementPath: map['agreement_path'] as String?,
+      identityPath: map['identity_path'] as String?,
+      notes: map['notes'] as String?,
+    );
+  }
+
+  /// Convert this [Room] to a map suitable for database insertion/update.
+  Map<String, Object?> toMap() {
+    return {
+      'code': code,
+      'block': block,
+      'floor': floor,
+      'area': area,
+      'rent': rent,
+      'status': status,
+      'image_path': imagePath,
+      'notes': roomNotes,
+    };
+  }
+
+  bool get isOccupied => tenantName != null && tenantName!.trim().isNotEmpty;
+
+  DateTime? get startDateParsed => DateHelpers.parseDate(tenantStartDate);
+  DateTime? get endDateParsed => DateHelpers.parseDate(tenantEndDate);
+  DateTime? get nextPaymentDateParsed => DateHelpers.parseDate(nextPaymentDate);
+  DateTime? get lastPaidDateParsed => DateHelpers.parseDate(lastPaidDate);
+
+  /// Days remaining until the rental agreement expires. Negative when already expired.
+  int? daysUntilAgreementExpiry([DateTime? now]) {
+    if (!isOccupied) return null;
+    final end = endDateParsed;
+    if (end == null) return null;
+    return end.difference(DateHelpers.today(now)).inDays;
+  }
+
+  /// Whether the rental agreement end date has passed.
+  bool isAgreementExpired([DateTime? now]) {
+    final days = daysUntilAgreementExpiry(now);
+    return days != null && days < 0;
+  }
+
+  /// Whether the rental agreement is active but expires within [withinDays].
+  bool isAgreementExpiringSoon({int withinDays = 30, DateTime? now}) {
+    final days = daysUntilAgreementExpiry(now);
+    return days != null && days >= 0 && days <= withinDays;
+  }
+
+  /// Number of days past the next rent payment due date (0 if not overdue).
+  int daysOverduePayment([DateTime? now]) {
+    if (!isOccupied) return 0;
+    final due = nextPaymentDateParsed;
+    if (due == null) return 0;
+    final diff = DateHelpers.today(now).difference(due).inDays;
+    return diff > 0 ? diff : 0;
+  }
+
+  bool isPaymentOverdue([DateTime? now]) => daysOverduePayment(now) > 0;
+
+  /// Total value of the current rental agreement (monthly rent * agreement duration).
+  double get totalContractValue {
+    if (!isOccupied) return 0.0;
+    final months = durationMonths ?? 1;
+    return rent * (months > 0 ? months : 1);
+  }
+
+  /// Human-readable status taking occupancy, agreement expiry, and overdue payment into account.
+  String effectiveStatus([DateTime? now]) {
+    if (!isOccupied) return 'Vacant';
+    if (isAgreementExpired(now)) return 'Agreement Expired';
+    if (isPaymentOverdue(now)) return 'Payment Overdue';
+    if (isAgreementExpiringSoon(now: now)) return 'Expiring Soon';
+    return 'Occupied';
+  }
+}
