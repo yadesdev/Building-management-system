@@ -35,11 +35,15 @@ class _GateViewState extends State<_GateView> {
   bool checkingRememberedLogin = false;
   bool rememberedLoginChecked = false;
   bool automaticSignInPending = false;
+  bool? accountConfigured;
 
   @override
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
+        if (state is AuthConfigStatus) {
+          accountConfigured = state.isConfigured;
+        }
         if (state is AuthConfigStatus &&
             state.isConfigured &&
             !rememberedLoginChecked) {
@@ -67,8 +71,16 @@ class _GateViewState extends State<_GateView> {
             );
           }
 
-          // Loading state
+          // Keep the login form mounted while a manual sign-in is in progress.
           if (state is AuthLoading) {
+            if (accountConfigured != null &&
+                !checkingRememberedLogin &&
+                !automaticSignInPending) {
+              return AuthPage(
+                firstRun: !accountConfigured!,
+                onSuccess: () => setState(() => signedIn = true),
+              );
+            }
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
             );

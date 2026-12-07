@@ -25,68 +25,223 @@ class RoomTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final listWidget = rooms.isEmpty
-        ? Padding(
-            padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.meeting_room_outlined,
-                    size: 42,
-                    color: Colors.black26,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    emptyMessage,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.black54),
-                  ),
-                ],
-              ),
-            ),
-          )
-        : ListView.builder(
-            shrinkWrap: shrinkWrap,
-            physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-            itemCount: rooms.length,
-            itemBuilder: (context, i) => _buildRow(context, rooms[i]),
-          );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.borderColor),
-      ),
-      child: Column(
-        mainAxisSize: shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
-        children: [
-          Container(
-            height: 47,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.borderColor)),
-            ),
-            child: Row(
-              children: [
-                Expanded(flex: 2, child: _tableHeader(context.tr('space'))),
-                Expanded(flex: 2, child: _tableHeader(context.tr('tenant'))),
-                Expanded(flex: 2, child: _tableHeader(context.tr('agreement'))),
-                Expanded(
-                  child: _tableHeader(context.tr('monthlyRent').toUpperCase()),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 760;
+        final listWidget = rooms.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 48,
+                  horizontal: 24,
                 ),
-                Expanded(flex: 2, child: _tableHeader(context.tr('status'))),
-                const SizedBox(width: 42),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.meeting_room_outlined,
+                        size: 42,
+                        color: Colors.black26,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        emptyMessage,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : ListView.builder(
+                shrinkWrap: shrinkWrap,
+                physics: shrinkWrap
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
+                itemCount: rooms.length,
+                itemBuilder: (context, i) => compact
+                    ? _buildCompactCard(context, rooms[i])
+                    : _buildRow(context, rooms[i]),
+              );
+
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borderColor),
+          ),
+          child: Column(
+            mainAxisSize: shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              if (!compact)
+                Container(
+                  height: 47,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: AppColors.borderColor),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: _tableHeader(context.tr('space')),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: _tableHeader(context.tr('tenant')),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: _tableHeader(context.tr('agreement')),
+                      ),
+                      Expanded(
+                        child: _tableHeader(
+                          context.tr('monthlyRent').toUpperCase(),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: _tableHeader(context.tr('status')),
+                      ),
+                      const SizedBox(width: 42),
+                    ],
+                  ),
+                ),
+              if (shrinkWrap) listWidget else Expanded(child: listWidget),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactCard(BuildContext context, Room room) {
+    final status = room.effectiveStatus();
+    final statusLabel = switch (status) {
+      'Occupied' => context.tr('occupied'),
+      'Vacant' => context.tr('vacant'),
+      _ => status,
+    };
+    final (badgeBg, badgeFg) = _statusColors(status);
+    final expiryDays = room.daysUntilAgreementExpiry();
+    final overdueDays = room.daysOverduePayment();
+    final renewalTiming = expiryDays != null && expiryDays >= 0
+        ? _renewalTiming(expiryDays)
+        : null;
+
+    return InkWell(
+      onTap: () => _handleTap(context, room),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.borderColor),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    room.code,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    statusLabel,
+                    style: TextStyle(
+                      color: badgeFg,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ],
             ),
-          ),
-          if (shrinkWrap) listWidget else Expanded(child: listWidget),
-        ],
+            const SizedBox(height: 5),
+            Text(
+              '${room.block} · ${room.floor} · ${room.area.toStringAsFixed(0)} m²',
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const Divider(height: 18),
+            _compactDetail(
+              context.tr('tenant'),
+              room.isOccupied ? room.tenantName! : context.tr('vacant'),
+            ),
+            if (room.isOccupied && (room.tenantPhone?.isNotEmpty ?? false))
+              _compactDetail(context.tr('phone'), room.tenantPhone!),
+            _compactDetail(
+              context.tr('monthlyRent'),
+              room.rent.toStringAsFixed(0),
+            ),
+            if (room.isOccupied) ...[
+              _compactDetail(
+                context.tr('agreement'),
+                '${room.tenantEndDate ?? '—'}${renewalTiming == null ? '' : ' · $renewalTiming'}',
+                color: _renewalTimingColor(expiryDays),
+              ),
+              if (expiryDays != null && expiryDays < 0)
+                _compactDetail(
+                  context.tr('status'),
+                  _expiredDaysLabel(context, expiryDays.abs()),
+                  color: const Color(0xffb91c1c),
+                ),
+              if (overdueDays > 0)
+                _compactDetail(
+                  context.tr('payment'),
+                  '$overdueDays day${overdueDays == 1 ? '' : 's'} overdue',
+                  color: const Color(0xffb91c1c),
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _compactDetail(String label, String value, {Color? color}) => Padding(
+    padding: const EdgeInsets.only(bottom: 5),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 92,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _buildRow(BuildContext context, Room r) {
     final isOccupied = r.isOccupied;

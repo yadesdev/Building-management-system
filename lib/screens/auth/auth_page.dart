@@ -337,6 +337,7 @@ class _AuthPageState extends State<AuthPage> {
       return;
     }
 
+    final authBloc = context.read<AuthBloc>();
     if (widget.firstRun) {
       if (confirm.text != password) {
         setState(() => setupError = 'Passwords do not match.');
@@ -369,7 +370,6 @@ class _AuthPageState extends State<AuthPage> {
     }
 
     if (!mounted) return;
-    final authBloc = context.read<AuthBloc>();
     final resultFuture = authBloc.stream.firstWhere(
       (state) =>
           state is AuthCreated ||

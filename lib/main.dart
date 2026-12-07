@@ -85,6 +85,7 @@ class _RentalAppState extends State<RentalApp> {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,
+          snackBarTheme: const SnackBarThemeData(showCloseIcon: true),
           colorScheme: ColorScheme.fromSeed(
             seedColor: const Color(0xff176b5b),
             brightness: Brightness.light,

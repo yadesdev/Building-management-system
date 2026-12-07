@@ -221,124 +221,159 @@ class _RoomsScreenState extends State<RoomsScreen> {
         )
         .length;
 
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.tr('roomListTitle'),
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      context.tr('roomListSubtitle'),
-                      style: TextStyle(fontSize: 13, color: Colors.black54),
-                    ),
-                  ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 1120;
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildToolbar(context, compact),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _filterChip(
+                  label: context.tr('all'),
+                  count: widget.rooms.length,
+                  selected: _filter == RoomFilter.all,
+                  onSelected: (_) => setState(() => _filter = RoomFilter.all),
                 ),
-              ),
-              SizedBox(
-                width: 280,
-                child: GlobalSearchBar(
-                  controller: _searchController,
-                  onChanged: widget.onSearchChanged,
-                  hintText: context.tr('searchRooms'),
+                _filterChip(
+                  label: context.tr('occupied'),
+                  count: widget.rooms.where((r) => r.isOccupied).length,
+                  selected: _filter == RoomFilter.occupied,
+                  onSelected: (_) =>
+                      setState(() => _filter = RoomFilter.occupied),
                 ),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: _importSpreadsheet,
-                icon: const Icon(Icons.upload_file_outlined, size: 18),
-                label: Text(context.tr('importExcel')),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _exportSpreadsheet,
-                icon: const Icon(Icons.download_outlined, size: 18),
-                label: Text(context.tr('exportExcel')),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: () => ReportPreviewSheet.openForBuilding(
-                  context,
-                  rooms: widget.rooms,
-                  payments: widget.payments,
+                _filterChip(
+                  label: context.tr('vacant'),
+                  count: widget.rooms.where((r) => !r.isOccupied).length,
+                  selected: _filter == RoomFilter.vacant,
+                  onSelected: (_) =>
+                      setState(() => _filter = RoomFilter.vacant),
                 ),
-                icon: const Icon(Icons.print_outlined, size: 18),
-                label: Text(context.tr('reportPdf')),
-              ),
-              const SizedBox(width: 10),
-              if (widget.rooms.isNotEmpty) ...[
-                OutlinedButton.icon(
-                  onPressed: _confirmClearAll,
-                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                  label: Text(context.tr('clearList')),
+                _filterChip(
+                  label: context.tr('needsAttention'),
+                  count: attentionCount,
+                  selected: _filter == RoomFilter.attention,
+                  onSelected: (_) =>
+                      setState(() => _filter = RoomFilter.attention),
                 ),
-                const SizedBox(width: 10),
               ],
-              FilledButton.icon(
-                onPressed: _addRoom,
-                icon: const Icon(Icons.add),
-                label: Text(context.tr('addSpace')),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _filterChip(
-                label: context.tr('all'),
-                count: widget.rooms.length,
-                selected: _filter == RoomFilter.all,
-                onSelected: (_) => setState(() => _filter = RoomFilter.all),
-              ),
-              _filterChip(
-                label: context.tr('occupied'),
-                count: widget.rooms.where((r) => r.isOccupied).length,
-                selected: _filter == RoomFilter.occupied,
-                onSelected: (_) =>
-                    setState(() => _filter = RoomFilter.occupied),
-              ),
-              _filterChip(
-                label: context.tr('vacant'),
-                count: widget.rooms.where((r) => !r.isOccupied).length,
-                selected: _filter == RoomFilter.vacant,
-                onSelected: (_) => setState(() => _filter = RoomFilter.vacant),
-              ),
-              _filterChip(
-                label: context.tr('needsAttention'),
-                count: attentionCount,
-                selected: _filter == RoomFilter.attention,
-                onSelected: (_) =>
-                    setState(() => _filter = RoomFilter.attention),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _buildOfficeSummary(context),
-          const SizedBox(height: 16),
-          Expanded(
-            child: RoomTable(
-              rooms: filtered,
-              emptyMessage: widget.rooms.isEmpty
-                  ? context.tr('noRooms')
-                  : context.tr('noMatches'),
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            _buildOfficeSummary(context),
+            const SizedBox(height: 16),
+            if (compact)
+              RoomTable(
+                rooms: filtered,
+                shrinkWrap: true,
+                emptyMessage: widget.rooms.isEmpty
+                    ? context.tr('noRooms')
+                    : context.tr('noMatches'),
+              )
+            else
+              Expanded(
+                child: RoomTable(
+                  rooms: filtered,
+                  emptyMessage: widget.rooms.isEmpty
+                      ? context.tr('noRooms')
+                      : context.tr('noMatches'),
+                ),
+              ),
+          ],
+        );
+
+        return Padding(
+          padding: EdgeInsets.all(compact ? 16 : 32),
+          child: compact ? SingleChildScrollView(child: content) : content,
+        );
+      },
+    );
+  }
+
+  Widget _buildToolbar(BuildContext context, bool compact) {
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.tr('roomListTitle'),
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          context.tr('roomListSubtitle'),
+          style: const TextStyle(fontSize: 13, color: Colors.black54),
+        ),
+      ],
+    );
+    final search = SizedBox(
+      width: compact ? double.infinity : 250,
+      child: GlobalSearchBar(
+        controller: _searchController,
+        onChanged: widget.onSearchChanged,
+        hintText: context.tr('searchRooms'),
       ),
+    );
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _importSpreadsheet,
+          icon: const Icon(Icons.upload_file_outlined, size: 18),
+          label: Text(context.tr('importExcel')),
+        ),
+        OutlinedButton.icon(
+          onPressed: _exportSpreadsheet,
+          icon: const Icon(Icons.download_outlined, size: 18),
+          label: Text(context.tr('exportExcel')),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => ReportPreviewSheet.openForBuilding(
+            context,
+            rooms: widget.rooms,
+            payments: widget.payments,
+          ),
+          icon: const Icon(Icons.print_outlined, size: 18),
+          label: Text(context.tr('reportPdf')),
+        ),
+        if (widget.rooms.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: _confirmClearAll,
+            icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+            label: Text(context.tr('clearList')),
+          ),
+        FilledButton.icon(
+          onPressed: _addRoom,
+          icon: const Icon(Icons.add),
+          label: Text(context.tr('addSpace')),
+        ),
+      ],
+    );
+
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          title,
+          const SizedBox(height: 14),
+          search,
+          const SizedBox(height: 10),
+          actions,
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(child: title),
+        const SizedBox(width: 16),
+        search,
+        const SizedBox(width: 10),
+        Expanded(child: actions),
+      ],
     );
   }
 
@@ -407,28 +442,108 @@ class _RoomsScreenState extends State<RoomsScreen> {
       (sum, room) => sum + (room.isOccupied ? room.rent : 0),
     );
 
-    return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.borderColor),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 520) {
+          final itemWidth = (constraints.maxWidth - 10) / 2;
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.borderColor),
+            ),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _summaryCompactItem(
+                  context.tr('occupied'),
+                  '$occupied',
+                  AppColors.successColor,
+                  itemWidth,
+                ),
+                _summaryCompactItem(
+                  context.tr('vacant'),
+                  '$vacant',
+                  AppColors.primary,
+                  itemWidth,
+                ),
+                _summaryCompactItem(
+                  context.tr('monthlyRent'),
+                  monthly.toStringAsFixed(0),
+                  const Color(0xff7c5e10),
+                  constraints.maxWidth,
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Container(
+          height: 58,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.borderColor),
+          ),
+          child: Row(
+            children: [
+              _summaryItem(
+                context.tr('occupied'),
+                '$occupied',
+                AppColors.successColor,
+              ),
+              _summaryDivider(),
+              _summaryItem(context.tr('vacant'), '$vacant', AppColors.primary),
+              _summaryDivider(),
+              _summaryItem(
+                context.tr('monthlyRent'),
+                monthly.toStringAsFixed(0),
+                const Color(0xff7c5e10),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _summaryCompactItem(
+    String label,
+    String value,
+    Color color,
+    double width,
+  ) {
+    return SizedBox(
+      width: width,
       child: Row(
         children: [
-          _summaryItem(
-            context.tr('occupied'),
-            '$occupied',
-            AppColors.successColor,
+          Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.10),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
-          _summaryDivider(),
-          _summaryItem(context.tr('vacant'), '$vacant', AppColors.primary),
-          _summaryDivider(),
-          _summaryItem(
-            context.tr('monthlyRent'),
-            monthly.toStringAsFixed(0),
-            const Color(0xff7c5e10),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
