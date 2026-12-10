@@ -14,19 +14,25 @@ import 'right_side_sheet.dart';
 /// Right-side slide form for assigning or editing tenant details and rental agreement duration.
 class TenantDialog extends StatefulWidget {
   final Room room;
+  final bool newAgreement;
 
-  const TenantDialog({super.key, required this.room});
+  const TenantDialog({
+    super.key,
+    required this.room,
+    this.newAgreement = false,
+  });
 
   static Future<Map<String, Object?>?> show(
     BuildContext context, {
     required Room room,
     bool replaceCurrent = false,
+    bool newAgreement = false,
   }) {
     return showRightSideSheet<Map<String, Object?>>(
       context: context,
       width: 580,
       replaceCurrent: replaceCurrent,
-      builder: (_) => TenantDialog(room: room),
+      builder: (_) => TenantDialog(room: room, newAgreement: newAgreement),
     );
   }
 
@@ -66,7 +72,7 @@ class _TenantDialogState extends State<TenantDialog> {
   bool _isCustomDuration = false;
   String? agreement, identity, error;
 
-  bool get occupied => widget.room.isOccupied;
+  bool get occupied => widget.room.isOccupied && !widget.newAgreement;
 
   @override
   void initState() {
@@ -143,9 +149,9 @@ class _TenantDialogState extends State<TenantDialog> {
         setState(() => error = null);
       }
       return path;
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => error = 'Could not upload file: $e');
+        setState(() => error = context.tr('customerFileUploadError'));
       }
       return null;
     }
@@ -161,12 +167,20 @@ class _TenantDialogState extends State<TenantDialog> {
 
   void _save() {
     if (name.text.trim().isEmpty) {
-      setState(() => error = 'Enter the customer name to save a tenant.');
+      setState(() => error = context.tr('customerNameRequired'));
       return;
     }
-    if (DateHelpers.parseDate(start.text) == null ||
-        DateHelpers.parseDate(end.text) == null) {
-      setState(() => error = 'Enter valid start and end dates (YYYY-MM-DD).');
+    final starts = DateHelpers.parseDate(start.text);
+    final ends = DateHelpers.parseDate(end.text);
+    if (starts == null || ends == null || !ends.isAfter(starts)) {
+      setState(() => error = context.tr('invalidLeaseDates'));
+      return;
+    }
+    final monthlyRent = rent.text.trim().isEmpty
+        ? widget.room.rent
+        : double.tryParse(rent.text.trim());
+    if (monthlyRent == null || !monthlyRent.isFinite || monthlyRent < 0) {
+      setState(() => error = context.tr('invalidLeaseRent'));
       return;
     }
     Navigator.pop(context, {
@@ -178,12 +192,35 @@ class _TenantDialogState extends State<TenantDialog> {
       'end_date': end.text.trim(),
       'duration_months': _durationMonths,
       'next_payment_date': nextPay.text.trim(),
-      'last_paid_date': widget.room.lastPaidDate ?? start.text.trim(),
+      'last_paid_date': widget.room.lastPaidDate,
       'notes': notes.text.trim(),
       'agreement_path': agreement,
       'identity_path': identity,
-      'rent': double.tryParse(rent.text) ?? widget.room.rent,
+      'rent': monthlyRent,
     });
+  }
+
+  Future<void> _confirmEndAgreement() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(context.tr('endCustomerAgreement')),
+        content: Text(context.tr('endCustomerAgreementDescription')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(context.tr('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(context.tr('endCustomerAgreement')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      Navigator.pop(context, {'remove': true, 'rent': widget.room.rent});
+    }
   }
 
   @override
@@ -192,7 +229,7 @@ class _TenantDialogState extends State<TenantDialog> {
       title: occupied
           ? '${context.tr('editTenant')} · ${context.tr('room')} ${widget.room.code}'
           : '${context.tr('assignTenant')} · ${context.tr('room')} ${widget.room.code}',
-      subtitle: 'Configure tenant contact details, 3/6/12-month agreement term, and documents.',
+      subtitle: context.tr('customerAgreementFormDescription'),
       icon: Icons.person_outline_rounded,
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -211,30 +248,21 @@ class _TenantDialogState extends State<TenantDialog> {
                 children: [
                   Text(
                     context.tr('tenantDetails'),
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _input(
-                          rent,
-                          context.tr('monthlyRent'),
-                          number: true,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: _input(name, context.tr('tenantName'))),
-                    ],
+                  _fieldPair(
+                    _input(rent, context.tr('monthlyRent'), number: true),
+                    _input(name, context.tr('tenantName')),
                   ),
-                  Row(
-                    children: [
-                      Expanded(child: _input(phone, 'Phone number')),
-                      const SizedBox(width: 12),
-                      Expanded(child: _input(email, 'Email')),
-                    ],
+                  _fieldPair(
+                    _input(phone, context.tr('phone')),
+                    _input(email, context.tr('customerEmail')),
                   ),
-                  _input(idno, 'ID / passport number'),
+                  _input(idno, context.tr('customerIdNumber')),
                 ],
               ),
             ),
@@ -249,9 +277,12 @@ class _TenantDialogState extends State<TenantDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Rental Agreement Duration & Payment Due',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  Text(
+                    context.tr('leaseDurationAndPayment'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Wrap(
@@ -261,12 +292,16 @@ class _TenantDialogState extends State<TenantDialog> {
                     children: [
                       for (final m in const [3, 6, 12])
                         ChoiceChip(
-                          label: Text('$m Months'),
+                          label: Text(
+                            context
+                                .tr('leaseMonths')
+                                .replaceAll('{count}', '$m'),
+                          ),
                           selected: !_isCustomDuration && _durationMonths == m,
                           onSelected: (_) => _selectDuration(m),
                         ),
                       ChoiceChip(
-                        label: const Text('Custom'),
+                        label: Text(context.tr('leaseCustomDuration')),
                         selected: _isCustomDuration,
                         onSelected: (_) => _selectDuration(
                           int.tryParse(customDuration.text) ?? _durationMonths,
@@ -279,8 +314,8 @@ class _TenantDialogState extends State<TenantDialog> {
                           child: TextField(
                             controller: customDuration,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Months',
+                            decoration: InputDecoration(
+                              labelText: context.tr('leaseDurationMonths'),
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
@@ -298,44 +333,37 @@ class _TenantDialogState extends State<TenantDialog> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _dateInput(
-                          start,
-                          'Lease start (YYYY-MM-DD)',
-                          onPick: () => _pickDate(
-                            start,
-                            onSelected: () {
-                              _recalculateEndDate();
-                              if (!occupied) {
-                                final s = DateHelpers.parseDate(start.text);
-                                if (s != null) {
-                                  nextPay.text = DateHelpers.formatDate(
-                                    DateHelpers.addMonths(s, 1),
-                                  );
-                                }
-                              }
-                            },
-                          ),
-                        ),
+                  _fieldPair(
+                    _dateInput(
+                      start,
+                      context.tr('leaseStartDate'),
+                      onPick: () => _pickDate(
+                        start,
+                        onSelected: () {
+                          _recalculateEndDate();
+                          if (!occupied) {
+                            final date = DateHelpers.parseDate(start.text);
+                            if (date != null) {
+                              nextPay.text = DateHelpers.formatDate(
+                                DateHelpers.addMonths(date, 1),
+                              );
+                            }
+                          }
+                        },
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _dateInput(
-                          end,
-                          'Lease end (YYYY-MM-DD)',
-                          onPick: () => _pickDate(end),
-                        ),
-                      ),
-                    ],
+                    ),
+                    _dateInput(
+                      end,
+                      context.tr('leaseEndDate'),
+                      onPick: () => _pickDate(end),
+                    ),
                   ),
                   _dateInput(
                     nextPay,
-                    'Next rent payment due (YYYY-MM-DD)',
+                    context.tr('leaseNextPaymentDate'),
                     onPick: () => _pickDate(nextPay),
                   ),
-                  _input(notes, 'Notes', maxLines: 2),
+                  _input(notes, context.tr('leaseNotes'), maxLines: 2),
                 ],
               ),
             ),
@@ -350,13 +378,16 @@ class _TenantDialogState extends State<TenantDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Documents & IDs',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  Text(
+                    context.tr('leaseDocuments'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   _attachmentPicker(
-                    label: 'Rental Agreement',
+                    label: context.tr('leaseAgreementDocument'),
                     path: agreement,
                     icon: Icons.upload_file,
                     onPick: () async {
@@ -368,13 +399,14 @@ class _TenantDialogState extends State<TenantDialog> {
                         ? null
                         : () => DocumentViewerDialog.show(
                             context,
-                            title: 'Rental Agreement · ${widget.room.code}',
+                            title:
+                                '${context.tr('leaseAgreementDocument')} · ${widget.room.code}',
                             filePath: agreement!,
                           ),
                   ),
                   const SizedBox(height: 12),
                   _attachmentPicker(
-                    label: 'Customer ID',
+                    label: context.tr('leaseCustomerIdDocument'),
                     path: identity,
                     icon: Icons.badge_outlined,
                     onPick: () async {
@@ -386,7 +418,8 @@ class _TenantDialogState extends State<TenantDialog> {
                         ? null
                         : () => DocumentViewerDialog.show(
                             context,
-                            title: 'Customer ID · ${widget.room.code}',
+                            title:
+                                '${context.tr('leaseCustomerIdDocument')} · ${widget.room.code}',
                             filePath: identity!,
                           ),
                   ),
@@ -404,34 +437,33 @@ class _TenantDialogState extends State<TenantDialog> {
           ],
         ),
       ),
-      footer: Row(
+      footer: OverflowBar(
+        alignment: MainAxisAlignment.end,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: 8,
+        overflowSpacing: 4,
         children: [
           if (occupied)
             TextButton.icon(
-              onPressed: () => Navigator.pop(context, {
-                'remove': true,
-                'rent': double.tryParse(rent.text) ?? widget.room.rent,
-              }),
+              onPressed: _confirmEndAgreement,
               icon: const Icon(
                 Icons.person_remove_outlined,
                 color: AppColors.errorColor,
                 size: 18,
               ),
-              label: const Text(
-                'Clear tenant',
-                style: TextStyle(color: AppColors.errorColor),
+              label: Text(
+                context.tr('endCustomerAgreement'),
+                style: const TextStyle(color: AppColors.errorColor),
               ),
             ),
-          const Spacer(),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(context.tr('cancel')),
           ),
-          const SizedBox(width: 10),
           FilledButton.icon(
             onPressed: _save,
             icon: const Icon(Icons.check_rounded, size: 18),
-            label: const Text('Save details'),
+            label: Text(context.tr('saveCustomerDetails')),
           ),
         ],
       ),
@@ -455,7 +487,9 @@ class _TenantDialogState extends State<TenantDialog> {
       return OutlinedButton.icon(
         onPressed: onPick,
         icon: Icon(icon, size: 18),
-        label: Text('Attach $label'),
+        label: Text(
+          context.tr('customerAttachDocument').replaceAll('{document}', label),
+        ),
       );
     }
 
@@ -516,7 +550,7 @@ class _TenantDialogState extends State<TenantDialog> {
                 Text(
                   exists
                       ? LocalFileService.formatFileSize(path)
-                      : 'File missing locally',
+                      : context.tr('customerFileMissing'),
                   style: TextStyle(
                     fontSize: 11,
                     color: exists ? Colors.black54 : AppColors.errorColor,
@@ -527,17 +561,23 @@ class _TenantDialogState extends State<TenantDialog> {
           ),
           if (onView != null && exists)
             IconButton(
-              tooltip: 'View $label',
+              tooltip: context
+                  .tr('customerViewDocument')
+                  .replaceAll('{document}', label),
               onPressed: onView,
               icon: const Icon(Icons.visibility_outlined, size: 20),
             ),
           IconButton(
-            tooltip: 'Replace $label',
+            tooltip: context
+                .tr('customerReplaceDocument')
+                .replaceAll('{document}', label),
             onPressed: onPick,
             icon: const Icon(Icons.upload_file_outlined, size: 20),
           ),
           IconButton(
-            tooltip: 'Remove $label',
+            tooltip: context
+                .tr('customerRemoveDocument')
+                .replaceAll('{document}', label),
             onPressed: onClear,
             icon: const Icon(Icons.close_rounded, size: 18),
           ),
@@ -545,6 +585,18 @@ class _TenantDialogState extends State<TenantDialog> {
       ),
     );
   }
+
+  Widget _fieldPair(Widget first, Widget second) => LayoutBuilder(
+    builder: (context, constraints) => constraints.maxWidth < 350
+        ? Column(children: [first, second])
+        : Row(
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: 12),
+              Expanded(child: second),
+            ],
+          ),
+  );
 
   Widget _dateInput(
     TextEditingController c,
@@ -559,7 +611,7 @@ class _TenantDialogState extends State<TenantDialog> {
         border: const OutlineInputBorder(),
         isDense: true,
         suffixIcon: IconButton(
-          tooltip: 'Pick date',
+          tooltip: context.tr('customerPickDate'),
           icon: const Icon(Icons.calendar_today_rounded, size: 18),
           onPressed: onPick,
         ),

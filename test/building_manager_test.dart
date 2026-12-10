@@ -176,6 +176,66 @@ void main() {
     );
 
     test(
+      'general report paginates long office and payment lists on A4',
+      () async {
+        final rooms = List.generate(
+          70,
+          (i) => Room(
+            id: i + 1,
+            code: 'A-${100 + i}',
+            block: 'Block Alpha',
+            floor: 'Floor 2',
+            area: 65,
+            rent: 2800,
+            tenantName: 'Tenant ${i + 1}',
+            tenantEndDate: '2026-12-31',
+            nextPaymentDate: '2026-12-10',
+            durationMonths: 3,
+          ),
+        );
+        final payments = [
+          for (final room in rooms)
+            Payment(
+              roomId: room.id!,
+              tenantName: room.tenantName!,
+              amount: 2800,
+              paidDate: '2026-12-10',
+              notes: 'Monthly rent payment',
+            ),
+          Payment(
+            roomId: 1,
+            tenantName: 'Tenant 1',
+            amount: 2800,
+            paidDate: '2026-12-10',
+            isPaid: false,
+          ),
+        ];
+
+        final date = DateTime(2026, 12, 10);
+        final report = await ReportPdfService.buildBuildingReportPdf(
+          rooms,
+          payments,
+          filterMonths: 3,
+          now: date,
+        );
+        final structure = latin1.decode(report);
+        expect(structure, startsWith('%PDF'));
+        expect(
+          RegExp(r'/Type\s*/Page\b').allMatches(structure).length,
+          greaterThan(2),
+        );
+        expect(
+          structure,
+          matches(RegExp(r'/MediaBox\s*\[0 0 595\.[0-9]+ 841\.[0-9]+\]')),
+        );
+        expect(
+          ReportPdfService.filterPaymentsByMonths(payments, 3, date).length,
+          rooms.length,
+        );
+      },
+    );
+
+    test(
       'embeds attached office and tenant ID images in the room PDF',
       () async {
         final tempDir = await Directory.systemTemp.createTemp(

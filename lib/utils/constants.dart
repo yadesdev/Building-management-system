@@ -31,8 +31,9 @@ class NavItem {
   static List<NavItem> get all => const [
     NavItem(label: 'Dashboard', icon: Icons.dashboard_rounded, index: 0),
     NavItem(label: 'Offices', icon: Icons.meeting_room_rounded, index: 1),
-    NavItem(label: 'Settings', icon: Icons.settings_rounded, index: 2),
-    NavItem(label: 'Help', icon: Icons.help_center_rounded, index: 3),
+    NavItem(label: 'Customers', icon: Icons.people_outline_rounded, index: 2),
+    NavItem(label: 'Settings', icon: Icons.settings_rounded, index: 3),
+    NavItem(label: 'Help', icon: Icons.help_center_rounded, index: 4),
   ];
 
   static List<String> get labels => all.map((n) => n.label).toList();
@@ -40,5 +41,11 @@ class NavItem {
 
 /// Screen titles for each tab index
 class ScreenTitles {
-  static const List<String> all = ['Dashboard', 'Offices', 'Settings', 'Help'];
+  static const List<String> all = [
+    'Dashboard',
+    'Offices',
+    'Customers',
+    'Settings',
+    'Help',
+  ];
 }

@@ -95,68 +95,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 760;
-        final horizontal = wide ? 32.0 : 20.0;
+        final wide = constraints.maxWidth >= 960;
+        final padding = constraints.maxWidth < 600 ? 12.0 : 24.0;
+        final profile = _buildProfileSection(
+          context,
+          pairFields: constraints.maxWidth >= 560,
+        );
+        final language = _buildLanguageSection(context);
+        final data = _buildDataSection(context);
+        final backups = _buildBackupSection(context);
+        final about = _buildAboutSection();
 
         return ListView(
-          padding: EdgeInsets.fromLTRB(horizontal, 28, horizontal, 40),
+          padding: EdgeInsets.all(padding),
           children: [
-            Text(
-              context.tr('settings'),
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              context.tr('settingsSubtitle'),
-              style: const TextStyle(color: Colors.black54),
-            ),
-            const SizedBox(height: 24),
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildLanguageSection(context),
-                        const SizedBox(height: 18),
-                        _buildDataSection(context),
-                        const SizedBox(height: 18),
-                        _buildProfileSection(context),
-                      ],
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1160),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      context.tr('settingsSubtitle'),
+                      style: const TextStyle(color: Colors.black54),
                     ),
-                  ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    flex: 2,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildBackupSection(context),
-                        const SizedBox(height: 18),
-                        _buildAboutSection(),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildLanguageSection(context),
-                  const SizedBox(height: 18),
-                  _buildDataSection(context),
-                  const SizedBox(height: 18),
-                  _buildProfileSection(context),
-                  const SizedBox(height: 18),
-                  _buildBackupSection(context),
-                  const SizedBox(height: 18),
-                  _buildAboutSection(),
-                ],
+                    const SizedBox(height: 16),
+                    if (wide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                profile,
+                                const SizedBox(height: 12),
+                                backups,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                language,
+                                const SizedBox(height: 12),
+                                data,
+                                const SizedBox(height: 12),
+                                about,
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      language,
+                      const SizedBox(height: 12),
+                      profile,
+                      const SizedBox(height: 12),
+                      data,
+                      const SizedBox(height: 12),
+                      backups,
+                      const SizedBox(height: 12),
+                      about,
+                    ],
+                  ],
+                ),
               ),
+            ),
           ],
         );
       },
@@ -167,27 +176,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final localization = context.l10n;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.language_rounded, color: AppColors.primary),
-              const SizedBox(width: 10),
-              Text(
-                localization.text('language'),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+          _sectionHeading(
+            localization.text('language'),
+            Icons.language_rounded,
           ),
           const SizedBox(height: 5),
           Text(
@@ -227,7 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderColor),
       ),
       child: Column(
@@ -238,12 +238,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                _sectionHeading(
                   context.tr('localData'),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  Icons.storage_outlined,
                 ),
                 const SizedBox(height: 5),
                 Text(
@@ -300,27 +297,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
         .showSnackBar(const SnackBar(content: Text('Building profile saved.')));
   }
 
-  Widget _buildProfileSection(BuildContext context) {
+  Widget _buildProfileSection(
+    BuildContext context, {
+    required bool pairFields,
+  }) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.business_rounded, color: AppColors.primary),
-              SizedBox(width: 10),
-              Text(
-                'Building profile',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+          _sectionHeading('Building profile', Icons.business_rounded),
           const SizedBox(height: 5),
           const Text(
             'Used on exported reports and documents.',
@@ -329,41 +320,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 14),
           _profileField(_name, 'Building name', Icons.apartment_rounded),
           _profileField(_address, 'Address', Icons.location_on_outlined),
-          Row(
-            children: [
-              Expanded(
-                child: _profileField(_phone, 'Phone', Icons.phone_outlined),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _profileField(_email, 'Email', Icons.email_outlined),
-              ),
-            ],
+          _profilePair(
+            pairFields,
+            _profileField(_phone, 'Phone', Icons.phone_outlined),
+            _profileField(_email, 'Email', Icons.email_outlined),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: _profileField(
-                  _taxId,
-                  'Tax / registration ID',
-                  Icons.badge_outlined,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _profileField(
-                  _manager,
-                  'Property manager',
-                  Icons.person_outline,
-                ),
-              ),
-            ],
+          _profilePair(
+            pairFields,
+            _profileField(
+              _taxId,
+              'Tax / registration ID',
+              Icons.badge_outlined,
+            ),
+            _profileField(_manager, 'Property manager', Icons.person_outline),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Building is VAT registered'),
-            value: _vatRegistered,
-            onChanged: (value) => setState(() => _vatRegistered = value),
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Building is VAT registered'),
+              value: _vatRegistered,
+              onChanged: (value) => setState(() => _vatRegistered = value),
+            ),
           ),
           if (_vatRegistered)
             _profileField(_vatRate, 'VAT rate (%)', Icons.percent_rounded),
@@ -380,6 +358,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+
+  Widget _profilePair(bool paired, Widget first, Widget second) {
+    if (!paired) return Column(children: [first, second]);
+    return Row(
+      children: [
+        Expanded(child: first),
+        const SizedBox(width: 10),
+        Expanded(child: second),
+      ],
+    );
+  }
+
+  Widget _sectionHeading(String title, IconData icon) => Row(
+    children: [
+      Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: const Color(0xffe8f4ef),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, color: AppColors.primary, size: 19),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(
+            color: AppColors.textDark,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _profileField(
     TextEditingController controller,
@@ -423,6 +436,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       lastPaidDate: roomMap['last_paid_date'] as String?,
       agreementPath: roomMap['agreement_path'] as String?,
       identityPath: roomMap['identity_path'] as String?,
+      otherDocumentPaths: Room.decodeDocumentPaths(
+        roomMap['other_document_paths'],
+      ),
       notes: roomMap['notes'] as String?,
     );
 
@@ -436,25 +452,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildBackupSection(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.archive_outlined, color: AppColors.primary),
-              SizedBox(width: 10),
-              Text(
-                'Deleted office backup',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+          _sectionHeading('Deleted office backup', Icons.archive_outlined),
           const SizedBox(height: 5),
           const Text(
             'Deleted offices are kept locally until restored or permanently removed.',
@@ -542,10 +549,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildAboutSection() {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderColor),
       ),
       child: const Column(
@@ -604,51 +611,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool destructive = false,
   }) {
     final color = destructive ? AppColors.errorColor : AppColors.primary;
+    final details = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 19, color: color),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                description,
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final action = OutlinedButton(
+      onPressed: onTap,
+      style: destructive
+          ? OutlinedButton.styleFrom(foregroundColor: color)
+          : null,
+      child: Text(actionLabel),
+    );
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Icon(icon, size: 19, color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 420) {
+            return Row(
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  description,
-                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                ),
+                Expanded(child: details),
+                const SizedBox(width: 12),
+                action,
               ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          OutlinedButton(
-            onPressed: onTap,
-            style: destructive
-                ? OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.errorColor,
-                  )
-                : null,
-            child: Text(actionLabel),
-          ),
-        ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              details,
+              const SizedBox(height: 6),
+              Align(alignment: AlignmentDirectional.centerEnd, child: action),
+            ],
+          );
+        },
       ),
     );
   }

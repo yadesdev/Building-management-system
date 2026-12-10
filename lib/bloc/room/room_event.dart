@@ -80,6 +80,9 @@ class RoomRecordPayment extends RoomEvent {
   final int periodMonths;
   final String? nextPaymentDate;
   final String notes;
+  final Room? expectedRoom;
+  final bool isPaid;
+  final bool renewAgreement;
 
   const RoomRecordPayment({
     required this.roomId,
@@ -89,16 +92,47 @@ class RoomRecordPayment extends RoomEvent {
     this.periodMonths = 1,
     this.nextPaymentDate,
     this.notes = '',
+    this.expectedRoom,
+    this.isPaid = true,
+    this.renewAgreement = false,
   });
 
   @override
   List<Object?> get props => [
-        roomId,
-        tenantName,
-        amount,
-        paidDate,
-        periodMonths,
-        nextPaymentDate,
-        notes,
-      ];
+    roomId,
+    tenantName,
+    amount,
+    paidDate,
+    periodMonths,
+    nextPaymentDate,
+    notes,
+    expectedRoom,
+    isPaid,
+    renewAgreement,
+  ];
+}
+
+class RoomAddTenantDocuments extends RoomEvent {
+  final int tenantId;
+  final List<String> paths;
+
+  const RoomAddTenantDocuments({required this.tenantId, required this.paths});
+
+  @override
+  List<Object?> get props => [tenantId, paths];
+}
+
+class RoomChangeCustomerAssignment extends RoomEvent {
+  final Room customer;
+  final int? targetRoomId;
+  final Map<String, Object?>? agreement;
+
+  const RoomChangeCustomerAssignment({
+    required this.customer,
+    this.targetRoomId,
+    this.agreement,
+  });
+
+  @override
+  List<Object?> get props => [customer, targetRoomId, agreement];
 }

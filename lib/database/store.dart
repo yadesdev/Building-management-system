@@ -15,7 +15,7 @@ import '../utils/date_helpers.dart';
 /// Uses SQLite via FFI for desktop (Windows / Linux / macOS) support.
 class Store {
   static late Database db;
-  static const int _dbVersion = 3;
+  static const int _dbVersion = 5;
 
   /// Open (or create) the local SQLite database and initialize schema.
   /// Provide [customPath] (e.g. `inMemoryDatabasePath`) for isolated tests.
@@ -58,10 +58,10 @@ class Store {
       'CREATE TABLE rooms(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, block TEXT, floor TEXT, area REAL, rent REAL, vat_registered INTEGER DEFAULT 0, vat_rate REAL DEFAULT 15, status TEXT DEFAULT "Vacant", image_path TEXT, notes TEXT)',
     );
     await d.execute(
-      'CREATE TABLE tenants(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER UNIQUE, name TEXT, phone TEXT, email TEXT, id_number TEXT, start_date TEXT, end_date TEXT, duration_months INTEGER DEFAULT 3, next_payment_date TEXT, last_paid_date TEXT, agreement_path TEXT, identity_path TEXT, notes TEXT)',
+      'CREATE TABLE tenants(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER UNIQUE, name TEXT, phone TEXT, email TEXT, id_number TEXT, start_date TEXT, end_date TEXT, duration_months INTEGER DEFAULT 3, next_payment_date TEXT, last_paid_date TEXT, agreement_path TEXT, identity_path TEXT, notes TEXT, other_document_paths TEXT)',
     );
     await d.execute(
-      'CREATE TABLE payments(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER, tenant_name TEXT, amount REAL, paid_date TEXT, period_months INTEGER DEFAULT 1, notes TEXT)',
+      'CREATE TABLE payments(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER, tenant_name TEXT, amount REAL, paid_date TEXT, period_months INTEGER DEFAULT 1, notes TEXT, is_paid INTEGER NOT NULL DEFAULT 1, due_date TEXT, tenant_id INTEGER)',
     );
   }
 
@@ -81,12 +81,24 @@ class Store {
       await _addColumnIfMissing(d, 'tenants', 'next_payment_date TEXT');
       await _addColumnIfMissing(d, 'tenants', 'last_paid_date TEXT');
       await d.execute(
-        'CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER, tenant_name TEXT, amount REAL, paid_date TEXT, period_months INTEGER DEFAULT 1, notes TEXT)',
+        'CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER, tenant_name TEXT, amount REAL, paid_date TEXT, period_months INTEGER DEFAULT 1, notes TEXT, is_paid INTEGER NOT NULL DEFAULT 1, due_date TEXT, tenant_id INTEGER)',
       );
     }
     if (oldVersion < 3) {
       await _addColumnIfMissing(d, 'rooms', 'vat_registered INTEGER DEFAULT 0');
       await _addColumnIfMissing(d, 'rooms', 'vat_rate REAL DEFAULT 15');
+    }
+    if (oldVersion < 4) {
+      await _addColumnIfMissing(
+        d,
+        'payments',
+        'is_paid INTEGER NOT NULL DEFAULT 1',
+      );
+      await _addColumnIfMissing(d, 'payments', 'due_date TEXT');
+      await _addColumnIfMissing(d, 'payments', 'tenant_id INTEGER');
+    }
+    if (oldVersion < 5) {
+      await _addColumnIfMissing(d, 'tenants', 'other_document_paths TEXT');
     }
   }
 
@@ -149,10 +161,10 @@ class Store {
       '''SELECT r.id, r.code, r.block, r.floor, r.area, r.rent,
                 r.vat_registered, r.vat_rate, r.status,
                 r.image_path, r.notes AS room_notes,
-                t.name tenant, t.phone, t.email, t.id_number,
+                t.id AS tenant_id, t.name tenant, t.phone, t.email, t.id_number,
                 t.start_date, t.end_date, t.duration_months,
                 t.next_payment_date, t.last_paid_date,
-                t.agreement_path, t.identity_path, t.notes
+                t.agreement_path, t.identity_path, t.other_document_paths, t.notes
          FROM rooms r
          LEFT JOIN tenants t ON r.id = t.room_id
          WHERE lower(r.code) LIKE ?
@@ -163,6 +175,118 @@ class Store {
       [q, q, q, q],
     );
     return maps.map((m) => Room.fromMap(m)).toList();
+  }
+
+  static Future<List<Room>> unassignedCustomers() async {
+    final rows = await db.rawQuery(
+      'SELECT id AS tenant_id, name AS tenant, phone, email, id_number, '
+      'identity_path, other_document_paths, notes FROM tenants '
+      "WHERE room_id IS NULL AND trim(COALESCE(name, '')) != '' ORDER BY name",
+    );
+    return rows.map(Room.fromMap).toList();
+  }
+
+  static Future<void> changeCustomerAssignment({
+    required Room customer,
+    int? targetRoomId,
+    Map<String, Object?>? agreement,
+  }) async {
+    if (targetRoomId != null) {
+      final start = DateHelpers.parseDate(agreement?['start_date'] as String?);
+      final end = DateHelpers.parseDate(agreement?['end_date'] as String?);
+      final rent = agreement?['rent'] as num?;
+      final name = agreement?['name'] as String?;
+      if (start == null ||
+          end == null ||
+          !end.isAfter(start) ||
+          rent == null ||
+          !rent.isFinite ||
+          rent < 0 ||
+          name == null ||
+          name.trim().isEmpty) {
+        throw ArgumentError(
+          'Enter a customer, valid agreement dates, and a valid rent amount.',
+        );
+      }
+    }
+    await db.transaction((txn) async {
+      final tenant = (await txn.query(
+        'tenants',
+        where: 'id = ?',
+        whereArgs: [customer.tenantId],
+      )).firstOrNull;
+      if (tenant == null ||
+          tenant['room_id'] != customer.id ||
+          tenant['start_date'] != customer.tenantStartDate ||
+          tenant['end_date'] != customer.tenantEndDate) {
+        throw StateError(
+          'The customer assignment changed. Refresh and try again.',
+        );
+      }
+
+      if (targetRoomId != null) {
+        final rooms = await txn.query(
+          'rooms',
+          where: 'id = ?',
+          whereArgs: [targetRoomId],
+        );
+        final assigned = await txn.query(
+          'tenants',
+          where: 'room_id = ?',
+          whereArgs: [targetRoomId],
+        );
+        if (rooms.isEmpty || assigned.isNotEmpty) {
+          throw StateError('The selected office is no longer vacant.');
+        }
+      }
+
+      final data = agreement ?? const <String, Object?>{};
+      final formerAgreement = tenant['agreement_path'] as String?;
+      final documents = {
+        ...Room.decodeDocumentPaths(tenant['other_document_paths']),
+        if (formerAgreement != null && formerAgreement.isNotEmpty)
+          formerAgreement,
+      };
+      await txn.update(
+        'tenants',
+        {
+          'room_id': targetRoomId,
+          'start_date': data['start_date'],
+          'end_date': data['end_date'],
+          'duration_months': data['duration_months'],
+          'next_payment_date': data['next_payment_date'],
+          'last_paid_date': null,
+          'agreement_path': data['agreement_path'],
+          'other_document_paths': jsonEncode(documents.toList()),
+          if (targetRoomId != null) ...{
+            'name': data['name'],
+            'phone': data['phone'],
+            'email': data['email'],
+            'id_number': data['id_number'],
+            'identity_path': data['identity_path'],
+            'notes': data['notes'],
+          },
+        },
+        where: 'id = ?',
+        whereArgs: [customer.tenantId],
+      );
+      if (customer.id != null) {
+        await txn.update(
+          'rooms',
+          {'status': 'Vacant'},
+          where: 'id = ?',
+          whereArgs: [customer.id],
+        );
+      }
+      if (targetRoomId != null) {
+        await txn.update(
+          'rooms',
+          {'status': 'Occupied', 'rent': data['rent']},
+          where: 'id = ?',
+          whereArgs: [targetRoomId],
+        );
+      }
+    });
   }
 
   /// Remove all rooms, tenants, and payment records so the user starts with a clear list.
@@ -285,7 +409,30 @@ class Store {
 
   /// Insert a new room.
   static Future<int> insertRoom(Room room) async {
-    return await db.insert('rooms', room.toMap());
+    if (!room.isOccupied) return db.insert('rooms', room.toMap());
+    return db.transaction((txn) async {
+      final id = await txn.insert('rooms', {
+        ...room.toMap(),
+        'status': 'Occupied',
+      });
+      await txn.insert('tenants', {
+        'room_id': id,
+        'name': room.tenantName,
+        'phone': room.tenantPhone,
+        'email': room.tenantEmail,
+        'id_number': room.tenantIdNumber,
+        'start_date': room.tenantStartDate,
+        'end_date': room.tenantEndDate,
+        'duration_months': room.durationMonths ?? 3,
+        'next_payment_date': room.nextPaymentDate,
+        'last_paid_date': room.lastPaidDate,
+        'agreement_path': room.agreementPath,
+        'identity_path': room.identityPath,
+        'notes': room.notes,
+        'other_document_paths': jsonEncode(room.otherDocumentPaths),
+      });
+      return id;
+    });
   }
 
   /// Update a room's details.
@@ -350,6 +497,34 @@ class Store {
     });
   }
 
+  static Future<void> addTenantDocuments({
+    required int tenantId,
+    required List<String> paths,
+  }) async {
+    if (paths.isEmpty) return;
+    await db.transaction((txn) async {
+      final tenant = (await txn.query(
+        'tenants',
+        columns: ['other_document_paths'],
+        where: 'id = ?',
+        whereArgs: [tenantId],
+      )).firstOrNull;
+      if (tenant == null) {
+        throw StateError('The customer is no longer assigned.');
+      }
+      final documents = {
+        ...Room.decodeDocumentPaths(tenant['other_document_paths']),
+        ...paths,
+      };
+      await txn.update(
+        'tenants',
+        {'other_document_paths': jsonEncode(documents.toList())},
+        where: 'id = ?',
+        whereArgs: [tenantId],
+      );
+    });
+  }
+
   /// Record a rent payment for a room and advance the tenant's next payment due date.
   static Future<void> recordPayment({
     required int roomId,
@@ -359,33 +534,121 @@ class Store {
     int periodMonths = 1,
     String? nextPaymentDate,
     String notes = '',
+    Room? expectedRoom,
+    bool isPaid = true,
+    bool renewAgreement = false,
   }) async {
+    if (periodMonths < 1 || !amount.isFinite || amount < 0) {
+      throw ArgumentError('Invalid payment amount or period.');
+    }
+
     await db.transaction((txn) async {
+      final updates = <String, Object?>{};
+      int? tenantId;
+      String? dueDate;
+      if (expectedRoom != null) {
+        final tenant = (await txn.query(
+          'tenants',
+          where: 'room_id = ?',
+          whereArgs: [roomId],
+        )).firstOrNull;
+        if (tenant == null ||
+            tenant['name'] != expectedRoom.tenantName ||
+            tenant['start_date'] != expectedRoom.tenantStartDate ||
+            tenant['end_date'] != expectedRoom.tenantEndDate ||
+            tenant['next_payment_date'] != expectedRoom.nextPaymentDate) {
+          throw StateError(
+            'The tenancy or due date changed. Check the office and try again.',
+          );
+        }
+
+        final date = DateHelpers.parseDate(paidDate)!;
+        tenantId = tenant['id'] as int;
+        final due = expectedRoom.nextPaymentDateParsed;
+        dueDate = DateHelpers.formatDate(due ?? date);
+        if (!renewAgreement && due != null && due.isAfter(date)) {
+          final recorded = await txn.query(
+            'payments',
+            columns: ['id'],
+            where:
+                'room_id = ? AND tenant_name = ? AND paid_date = ? AND is_paid = 1 '
+                'AND (tenant_id = ? OR tenant_id IS NULL)',
+            whereArgs: [roomId, tenantName, tenant['last_paid_date'], tenantId],
+            limit: 1,
+          );
+          if (expectedRoom.isRentCovered(
+            hasRecordedPayment: recorded.isNotEmpty,
+            now: date,
+          )) {
+            throw StateError('Rent is already paid until $dueDate.');
+          }
+        }
+        if (renewAgreement) {
+          final end = expectedRoom.endDateParsed;
+          final start = end != null && end.isAfter(date) ? end : date;
+          updates.addAll({
+            'start_date': DateHelpers.formatDate(start),
+            'end_date': DateHelpers.formatDate(
+              DateHelpers.addMonths(start, periodMonths),
+            ),
+            'duration_months': periodMonths,
+          });
+          final paymentBase = due ?? start;
+          dueDate = DateHelpers.formatDate(paymentBase);
+          updates['next_payment_date'] = isPaid
+              ? DateHelpers.formatDate(
+                  DateHelpers.addMonths(paymentBase, periodMonths),
+                )
+              : dueDate;
+        } else if (isPaid) {
+          updates['next_payment_date'] = DateHelpers.formatDate(
+            DateHelpers.addMonths(due ?? date, periodMonths),
+          );
+        } else {
+          final unpaid = await txn.query(
+            'payments',
+            columns: ['id'],
+            where: 'tenant_id = ? AND room_id = ? AND due_date = ? AND is_paid = 0',
+            whereArgs: [tenantId, roomId, dueDate],
+            limit: 1,
+          );
+          if (unpaid.isNotEmpty) return;
+          if (due == null) updates['next_payment_date'] = dueDate;
+        }
+      } else if (nextPaymentDate != null && nextPaymentDate.isNotEmpty) {
+        updates['next_payment_date'] = nextPaymentDate;
+      }
+
+      if (isPaid) updates['last_paid_date'] = paidDate;
       await txn.insert('payments', {
         'room_id': roomId,
         'tenant_name': tenantName,
-        'amount': amount,
+        'amount': isPaid ? amount : 0,
         'paid_date': paidDate,
         'period_months': periodMonths,
         'notes': notes,
+        'is_paid': isPaid ? 1 : 0,
+        'due_date': dueDate,
+        'tenant_id': tenantId,
       });
-
-      final updates = <String, Object?>{'last_paid_date': paidDate};
-      if (nextPaymentDate != null && nextPaymentDate.isNotEmpty) {
-        updates['next_payment_date'] = nextPaymentDate;
+      if (updates.isNotEmpty) {
+        await txn.update(
+          'tenants',
+          updates,
+          where: 'room_id = ?',
+          whereArgs: [roomId],
+        );
       }
-      await txn.update(
-        'tenants',
-        updates,
-        where: 'room_id = ?',
-        whereArgs: [roomId],
-      );
     });
   }
 
   /// Fetch all recorded payments ordered from newest to oldest.
-  static Future<List<Payment>> allPayments() async {
-    final rows = await db.query('payments', orderBy: 'paid_date DESC, id DESC');
+  static Future<List<Payment>> allPayments({bool includeUnpaid = false}) async {
+    final rows = await db.query(
+      'payments',
+      where: includeUnpaid ? null : 'is_paid = 1',
+      orderBy: 'paid_date DESC, id DESC',
+    );
     return rows.map((m) => Payment.fromMap(m)).toList();
   }
 
@@ -393,7 +656,7 @@ class Store {
   static Future<List<Payment>> paymentsForRoom(int roomId) async {
     final rows = await db.query(
       'payments',
-      where: 'room_id = ?',
+      where: 'room_id = ? AND is_paid = 1',
       whereArgs: [roomId],
       orderBy: 'paid_date DESC, id DESC',
     );

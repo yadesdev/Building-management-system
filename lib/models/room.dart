@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../utils/date_helpers.dart';
 
 /// Model representing a rental space/room in the building.
@@ -13,6 +15,7 @@ class Room {
   final String status;
   final String? imagePath;
   final String? roomNotes;
+  final int? tenantId;
   final String? tenantName;
   final String? tenantPhone;
   final String? tenantEmail;
@@ -24,6 +27,7 @@ class Room {
   final String? lastPaidDate;
   final String? agreementPath;
   final String? identityPath;
+  final List<String> otherDocumentPaths;
   final String? notes;
 
   Room({
@@ -38,6 +42,7 @@ class Room {
     this.status = 'Vacant',
     this.imagePath,
     this.roomNotes,
+    this.tenantId,
     this.tenantName,
     this.tenantPhone,
     this.tenantEmail,
@@ -49,6 +54,7 @@ class Room {
     this.lastPaidDate,
     this.agreementPath,
     this.identityPath,
+    this.otherDocumentPaths = const [],
     this.notes,
   });
 
@@ -66,6 +72,7 @@ class Room {
       status: map['status'] as String? ?? 'Vacant',
       imagePath: map['image_path'] as String?,
       roomNotes: map['room_notes'] as String?,
+      tenantId: map['tenant_id'] as int?,
       tenantName: map['tenant'] as String?,
       tenantPhone: map['phone'] as String?,
       tenantEmail: map['email'] as String?,
@@ -77,8 +84,16 @@ class Room {
       lastPaidDate: map['last_paid_date'] as String?,
       agreementPath: map['agreement_path'] as String?,
       identityPath: map['identity_path'] as String?,
+      otherDocumentPaths: decodeDocumentPaths(map['other_document_paths']),
       notes: map['notes'] as String?,
     );
+  }
+
+  static List<String> decodeDocumentPaths(Object? value) {
+    final paths = value is String ? jsonDecode(value) : value;
+    return paths is List
+        ? paths.whereType<String>().toList(growable: false)
+        : const [];
   }
 
   /// Convert this [Room] to a map suitable for database insertion/update.
@@ -122,6 +137,12 @@ class Room {
   bool isAgreementExpiringSoon({int withinDays = 30, DateTime? now}) {
     final days = daysUntilAgreementExpiry(now);
     return days != null && days >= 0 && days <= withinDays;
+  }
+
+  bool isRentCovered({required bool hasRecordedPayment, DateTime? now}) {
+    return isOccupied &&
+        hasRecordedPayment &&
+        (nextPaymentDateParsed?.isAfter(DateHelpers.today(now)) ?? false);
   }
 
   /// Number of days past the next rent payment due date (0 if not overdue).

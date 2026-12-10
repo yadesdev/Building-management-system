@@ -23,14 +23,10 @@ class LocalFileService {
     FileType type = FileType.any,
     String prefix = 'doc',
   }) async {
-    final result = await FilePicker.pickFiles(type: type);
-    if (result.isEmpty) return null;
+    final picked = await FilePicker.pickFile(type: type);
+    if (picked == null) return null;
 
-    final picked = result.first;
-    final dir = await getApplicationSupportDirectory();
-    final docs = Directory(p.join(dir.path, 'documents'));
-    await docs.create(recursive: true);
-
+    final docs = await _documentsDirectory();
     final safeName = p
         .basename(picked.name)
         .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
@@ -38,22 +34,67 @@ class LocalFileService {
       docs.path,
       '${DateTime.now().millisecondsSinceEpoch}_${prefix}_$safeName',
     );
-
-    final localPath = picked.path;
-    if (localPath != null &&
-        localPath.isNotEmpty &&
-        File(localPath).existsSync()) {
-      await File(localPath).copy(destPath);
-    } else {
-      final bytes = await picked.readAsBytes();
-      await File(destPath).writeAsBytes(bytes, flush: true);
-    }
+    await _copyFile(picked, destPath);
 
     if (type == FileType.image && !_hasImageHeader(destPath)) {
       await File(destPath).delete();
       throw const FormatException('The selected file is not a valid image.');
     }
     return destPath;
+  }
+
+  static Future<List<String>> pickOtherDocuments() async {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Add customer documents',
+    );
+    if (files.isEmpty) return const [];
+
+    final docs = await _documentsDirectory();
+    final paths = <String>[];
+    try {
+      for (final file in files) {
+        final directory = await docs.createTemp('customer_');
+        final filename = p.basename(file.name);
+        final path = p.join(
+          directory.path,
+          filename == '.' || filename == '..' || filename.isEmpty
+              ? 'document'
+              : filename,
+        );
+        paths.add(path);
+        await _copyFile(file, path);
+      }
+      return paths;
+    } catch (_) {
+      await discardOtherDocuments(paths);
+      rethrow;
+    }
+  }
+
+  static Future<void> discardOtherDocuments(List<String> paths) async {
+    for (final path in paths) {
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+        await file.parent.delete();
+      } on FileSystemException {
+        // Preserve the original upload error if cleanup fails.
+      }
+    }
+  }
+
+  static Future<Directory> _documentsDirectory() async {
+    final support = await getApplicationSupportDirectory();
+    return Directory(p.join(support.path, 'documents')).create(recursive: true);
+  }
+
+  static Future<void> _copyFile(PlatformFile file, String path) async {
+    final source = file.path;
+    if (source != null && source.isNotEmpty && await File(source).exists()) {
+      await File(source).copy(path);
+    } else {
+      await File(path).writeAsBytes(await file.readAsBytes(), flush: true);
+    }
   }
 
   static bool isImagePath(String? path) {

@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
+import 'package:pdf/pdf.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/payment.dart';
 import '../models/room.dart';
@@ -73,23 +74,39 @@ class ReportPreviewSheet extends StatefulWidget {
 class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
   int? _selectedMonths;
   bool _busy = false;
+  Future<Uint8List>? _pdf;
+  int _previewRevision = 0;
+  late final _reportDate = DateHelpers.today();
 
   bool get isRoomReport => widget.room != null;
 
   @override
   void initState() {
     super.initState();
-    _selectedMonths = widget.initialMonths;
+    final initialMonths = widget.initialMonths;
+    _selectedMonths = initialMonths != null && initialMonths > 0
+        ? initialMonths
+        : null;
   }
 
   String get _baseFileName {
-    final today = DateHelpers.formatDate(DateHelpers.today());
+    final today = DateHelpers.formatDate(_reportDate);
     final period = _selectedMonths == null ? 'general' : '${_selectedMonths}m';
     if (isRoomReport) {
-      final safeCode = widget.room!.code.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      final safeCode = widget.room!.code.replaceAll(
+        RegExp(r'[^A-Za-z0-9_-]'),
+        '_',
+      );
       return 'room_${safeCode}_report_${period}_$today';
     }
     return 'building_report_${period}_$today';
+  }
+
+  Future<Uint8List> _previewBytes() => _pdf ??= _generatePdf();
+
+  void _resetPreview() {
+    _pdf = null;
+    _previewRevision++;
   }
 
   Future<Uint8List> _generatePdf() {
@@ -98,28 +115,31 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
         widget.room!,
         widget.payments,
         filterMonths: _selectedMonths,
+        now: _reportDate,
       );
     }
     return ReportPdfService.buildBuildingReportPdf(
       widget.rooms,
       widget.payments,
       filterMonths: _selectedMonths,
+      now: _reportDate,
     );
   }
 
   Future<void> _printReport() async {
     setState(() => _busy = true);
     try {
-      final bytes = await _generatePdf();
+      final bytes = await _previewBytes();
       await Printing.layoutPdf(
         name: '$_baseFileName.pdf',
+        format: PdfPageFormat.a4,
+        dynamicLayout: false,
         onLayout: (_) async => bytes,
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Print failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Print failed: $e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -129,7 +149,7 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
   Future<void> _exportPdf() async {
     setState(() => _busy = true);
     try {
-      final bytes = await _generatePdf();
+      final bytes = await _previewBytes();
       final savedUri = await FilePicker.saveFile(
         dialogTitle: 'Export PDF Report',
         fileName: '$_baseFileName.pdf',
@@ -140,8 +160,9 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
       );
       if (savedUri == null) return;
 
-      final finalPath =
-          savedUri.scheme == 'file' ? savedUri.toFilePath() : savedUri.toString();
+      final finalPath = savedUri.scheme == 'file'
+          ? savedUri.toFilePath()
+          : savedUri.toString();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -158,9 +179,8 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to export PDF: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Failed to export PDF: $e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -175,12 +195,15 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
               widget.room!,
               widget.payments,
               filterMonths: _selectedMonths,
+              now: _reportDate,
             )
-          : ReportPdfService.buildBuildingCsv(widget.rooms);
+          : ReportPdfService.buildBuildingCsv(widget.rooms, _reportDate);
 
       final savedUri = await FilePicker.saveFile(
         dialogTitle: 'Export CSV Report',
-        fileName: '$_baseFileName.csv',
+        fileName: isRoomReport
+            ? '$_baseFileName.csv'
+            : 'building_offices_${DateHelpers.formatDate(_reportDate)}.csv',
         bytes: Uint8List.fromList(utf8.encode(csvContent)),
         mimeType: 'text/csv',
         type: FileType.custom,
@@ -188,19 +211,19 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
       );
       if (savedUri == null) return;
 
-      final finalPath =
-          savedUri.scheme == 'file' ? savedUri.toFilePath() : savedUri.toString();
+      final finalPath = savedUri.scheme == 'file'
+          ? savedUri.toFilePath()
+          : savedUri.toString();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('CSV exported to $finalPath')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('CSV exported to $finalPath')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to export CSV: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Failed to export CSV: $e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -209,97 +232,122 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
 
   Future<void> _openExternally(String path) async {
     try {
-      if (Platform.isLinux) {
-        await Process.run('xdg-open', [path]);
-      } else if (Platform.isMacOS) {
-        await Process.run('open', [path]);
-      } else if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '', path]);
-      }
-    } catch (_) {}
+      final opened = await launchUrl(
+        Uri.file(path),
+        mode: LaunchMode.externalApplication,
+      );
+      if (opened || !mounted) return;
+    } catch (_) {
+      if (!mounted) return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not open the saved PDF.')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final title = isRoomReport
-        ? 'Printable Report · Room ${widget.room!.code}'
-        : 'Printable General Building Report';
-    final subtitle = isRoomReport
-        ? 'Print or export tenant agreement and payment statement as PDF or CSV.'
-        : 'Print or export overall occupancy, revenue, alerts, and payments as PDF or CSV.';
+        ? 'Room ${widget.room!.code} report'
+        : 'General building report';
+    final months = {3, 6, 12, ?_selectedMonths}.toList()..sort();
 
     return RightSideSheetLayout(
       title: title,
-      subtitle: subtitle,
-      icon: Icons.print_rounded,
+      subtitle: 'A4 PDF',
+      icon: Icons.description_outlined,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            child: Row(
-              children: [
-                const Text(
-                  'Report Period:',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox(
+              width: 260,
+              child: DropdownButtonFormField<int>(
+                initialValue: _selectedMonths ?? 0,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Payment period',
+                  border: OutlineInputBorder(),
+                  isDense: true,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('General (All)'),
-                        selected: _selectedMonths == null,
-                        onSelected: (_) => setState(() => _selectedMonths = null),
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text('All time')),
+                  for (final month in months)
+                    DropdownMenuItem(
+                      value: month,
+                      child: Text(
+                        month == 1 ? 'Last month' : 'Last $month months',
                       ),
-                      for (final m in const [3, 6, 12])
-                        ChoiceChip(
-                          label: Text('$m Months'),
-                          selected: _selectedMonths == m,
-                          onSelected: (_) => setState(() => _selectedMonths = m),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+                    ),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        final selected = value == 0 ? null : value;
+                        if (_selectedMonths == selected) return;
+                        setState(() {
+                          _selectedMonths = selected;
+                          _resetPreview();
+                        });
+                      },
+              ),
             ),
           ),
-          const Divider(height: 1, color: AppColors.borderColor),
+          if (_busy)
+            const LinearProgressIndicator(minHeight: 2)
+          else
+            const Divider(height: 2, color: AppColors.borderColor),
           Expanded(
             child: PdfPreview(
-              key: ValueKey('pdf_preview_${_selectedMonths ?? "all"}'),
-              build: (_) => _generatePdf(),
+              key: ValueKey(_previewRevision),
+              build: (_) => _previewBytes(),
+              initialPageFormat: PdfPageFormat.a4,
+              maxPageWidth: 650,
               useActions: false,
               canChangePageFormat: false,
               canChangeOrientation: false,
               canDebug: false,
+              dynamicLayout: false,
               pdfFileName: '$_baseFileName.pdf',
               loadingWidget: const Center(child: CircularProgressIndicator()),
+              onError: (context, error) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Could not load the PDF preview.'),
+                    TextButton(
+                      onPressed: _busy ? null : () => setState(_resetPreview),
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
       ),
-      footer: Row(
+      footer: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 4,
         children: [
-          OutlinedButton.icon(
+          TextButton.icon(
             onPressed: _busy ? null : _exportCsv,
             icon: const Icon(Icons.table_view_outlined, size: 18),
             label: const Text('Export CSV'),
           ),
-          const Spacer(),
           OutlinedButton.icon(
             onPressed: _busy ? null : _exportPdf,
-            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            icon: const Icon(Icons.download_outlined, size: 18),
             label: const Text('Save PDF'),
           ),
-          const SizedBox(width: 10),
           FilledButton.icon(
             onPressed: _busy ? null : _printReport,
-            icon: const Icon(Icons.print_rounded, size: 18),
-            label: const Text('Print Document'),
+            icon: const Icon(Icons.print_outlined, size: 18),
+            label: const Text('Print'),
           ),
         ],
       ),

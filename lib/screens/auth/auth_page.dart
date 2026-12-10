@@ -48,37 +48,28 @@ class _AuthPageState extends State<AuthPage> {
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 760;
+          final wide =
+              constraints.maxWidth >= 760 && constraints.maxHeight >= 440;
+          final logo = DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Image.asset(
+              'assets/branding/bms-et-logo.png',
+              width: 92,
+              height: 92,
+              cacheWidth: 256,
+              semanticLabel: 'BMS-ET',
+            ),
+          );
           final leftPanel = Container(
             decoration: const BoxDecoration(color: Color(0xff173e35)),
-            padding: EdgeInsets.fromLTRB(
-              wide ? 56 : 28,
-              wide ? 44 : 28,
-              wide ? 56 : 28,
-              wide ? 40 : 28,
-            ),
+            padding: const EdgeInsets.fromLTRB(56, 44, 56, 40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.apartment_rounded,
-                      color: Color(0xffb8dfd2),
-                      size: 30,
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'BMS ET',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        letterSpacing: 3,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
+                logo,
                 const Spacer(),
                 const Text(
                   'A clearer view\nof every space.',
@@ -279,7 +270,13 @@ class _AuthPageState extends State<AuthPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(height: 220, child: leftPanel),
+                      ColoredBox(
+                        color: const Color(0xff173e35),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Center(child: logo),
+                        ),
+                      ),
                       form,
                     ],
                   ),

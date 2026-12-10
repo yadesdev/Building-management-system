@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 
 import '../../database/store.dart';
@@ -6,11 +8,14 @@ import '../../models/room.dart';
 import 'room_event.dart';
 import 'room_state.dart';
 import '../../services/building_profile_service.dart';
+import '../../services/local_file_service.dart';
 
 /// BLoC for managing rooms, tenants, and rent payments.
 class RoomBloc extends Bloc<RoomEvent, RoomState> {
   String _lastQuery = '';
+  Timer? _dateRefresh;
   List<Room> _lastRooms = const [];
+  List<Room> _lastAllRooms = const [];
   List<Payment> _lastPayments = const [];
 
   RoomBloc() : super(RoomInitial()) {
@@ -22,12 +27,45 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     on<RoomSeedSamples>(_onSeedSamples);
     on<RoomUpsertTenant>(_onUpsertTenant);
     on<RoomRecordPayment>(_onRecordPayment);
+    on<RoomAddTenantDocuments>(_onAddTenantDocuments);
+    on<RoomChangeCustomerAssignment>(_onChangeCustomerAssignment);
+  }
+
+  @override
+  Future<void> close() {
+    _dateRefresh?.cancel();
+    return super.close();
   }
 
   Future<void> _reload(Emitter<RoomState> emit) async {
-    _lastRooms = await Store.rooms(query: _lastQuery);
-    _lastPayments = await Store.allPayments();
-    emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+    final query = _lastQuery;
+    final rooms = await Store.rooms(query: query);
+    final allRooms = query.trim().isEmpty ? rooms : await Store.rooms();
+    final payments = await Store.allPayments(includeUnpaid: true);
+    if (query != _lastQuery) return;
+    _lastRooms = rooms;
+    _lastAllRooms = allRooms;
+    _lastPayments = payments;
+    if (!isClosed) {
+      _dateRefresh?.cancel();
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1);
+      _dateRefresh = Timer(tomorrow.difference(now), () {
+        add(RoomLoad(query: _lastQuery));
+      });
+    }
+    _emitLoaded(emit);
+  }
+
+  void _emitLoaded(Emitter<RoomState> emit) {
+    emit(
+      RoomLoaded(
+        _lastRooms,
+        allRooms: _lastAllRooms,
+        payments: _lastPayments,
+        query: _lastQuery,
+      ),
+    );
   }
 
   Future<void> _onLoad(RoomLoad event, Emitter<RoomState> emit) async {
@@ -39,7 +77,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       await _reload(emit);
     } catch (e) {
       emit(RoomError('Failed to load rooms: $e'));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
   }
 
@@ -53,7 +91,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
           ? 'Room "${event.room.code}" already exists.'
           : 'Failed to add room: $e';
       emit(RoomError(msg));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
   }
 
@@ -67,7 +105,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
           ? 'Room "${event.room.code}" already exists.'
           : 'Failed to update room: $e';
       emit(RoomError(msg));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
   }
 
@@ -82,7 +120,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       await _reload(emit);
     } catch (e) {
       emit(RoomError('Failed to delete room: $e'));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
   }
 
@@ -97,7 +135,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       await _reload(emit);
     } catch (e) {
       emit(RoomError('Failed to clear rooms: $e'));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
   }
 
@@ -123,6 +161,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     'last_paid_date': room.lastPaidDate,
     'agreement_path': room.agreementPath,
     'identity_path': room.identityPath,
+    'other_document_paths': room.otherDocumentPaths,
     'notes': room.notes,
   };
 
@@ -135,7 +174,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       await _reload(emit);
     } catch (e) {
       emit(RoomError('Failed to load sample rooms: $e'));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
   }
 
@@ -149,8 +188,49 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       await _reload(emit);
     } catch (e) {
       emit(RoomError('Failed to save tenant: $e'));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
+  }
+
+  Future<void> _onChangeCustomerAssignment(
+    RoomChangeCustomerAssignment event,
+    Emitter<RoomState> emit,
+  ) async {
+    try {
+      await Store.changeCustomerAssignment(
+        customer: event.customer,
+        targetRoomId: event.targetRoomId,
+        agreement: event.agreement,
+      );
+      emit(RoomTenantUpserted());
+      await _reload(emit);
+    } catch (error) {
+      emit(
+        RoomError(
+          'Could not update the assignment: $error',
+          localizationKey: 'customerAssignmentError',
+        ),
+      );
+      await _onLoad(RoomLoad(query: _lastQuery), emit);
+    }
+  }
+
+  Future<void> _onAddTenantDocuments(
+    RoomAddTenantDocuments event,
+    Emitter<RoomState> emit,
+  ) async {
+    try {
+      await Store.addTenantDocuments(
+        tenantId: event.tenantId,
+        paths: event.paths,
+      );
+    } catch (error) {
+      await LocalFileService.discardOtherDocuments(event.paths);
+      emit(RoomError('Failed to attach customer documents: $error'));
+      _emitLoaded(emit);
+      return;
+    }
+    await _onLoad(RoomLoad(query: _lastQuery), emit);
   }
 
   Future<void> _onRecordPayment(
@@ -166,12 +246,15 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
         periodMonths: event.periodMonths,
         nextPaymentDate: event.nextPaymentDate,
         notes: event.notes,
+        expectedRoom: event.expectedRoom,
+        isPaid: event.isPaid,
+        renewAgreement: event.renewAgreement,
       );
       emit(RoomPaymentRecorded());
       await _reload(emit);
     } catch (e) {
       emit(RoomError('Failed to record payment: $e'));
-      emit(RoomLoaded(_lastRooms, payments: _lastPayments, query: _lastQuery));
+      _emitLoaded(emit);
     }
   }
 }

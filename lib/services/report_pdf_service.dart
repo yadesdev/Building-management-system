@@ -23,9 +23,10 @@ class ReportPdfService {
     int? filterMonths, [
     DateTime? now,
   ]) {
-    if (filterMonths == null || filterMonths <= 0) return payments;
+    final collected = payments.where((payment) => payment.isPaid);
+    if (filterMonths == null || filterMonths <= 0) return collected.toList();
     final cutoff = DateHelpers.addMonths(DateHelpers.today(now), -filterMonths);
-    return payments.where((p) {
+    return collected.where((p) {
       final paid = DateHelpers.parseDate(p.paidDate);
       if (paid == null) return true;
       return !paid.isBefore(cutoff);
@@ -336,7 +337,7 @@ class ReportPdfService {
     int? filterMonths,
     DateTime? now,
   }) async {
-    final doc = pw.Document();
+    final doc = pw.Document(title: 'Building report');
     final today = DateHelpers.today(now);
     final todayStr = DateHelpers.formatDate(today);
     final periodLabel = filterMonths == null
@@ -366,165 +367,197 @@ class ReportPdfService {
     final alerts = buildRoomAlerts(rooms, now: today);
     final profile = await BuildingProfileService.load();
 
-    final Map<String, String> roomCodeById = {
-      for (final r in rooms)
-        if (r.id != null) '${r.id}': r.code,
+    final roomCodeById = {
+      for (final room in rooms)
+        if (room.id != null) room.id!: room.code,
     };
+    final buildingName = profile.isConfigured ? profile.name : 'BMS ET';
+    final contact = [
+      profile.address,
+      profile.phone,
+      profile.email,
+    ].where((value) => value.trim().isNotEmpty).join(' | ');
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(26),
-        build: (ctx) => [
-          _headerBanner(
-            title: profile.isConfigured
-                ? profile.name.toUpperCase()
-                : 'BMS ET BUILDING MANAGEMENT',
-            subtitle:
-                'Building Management Summary\n${profile.address}${profile.address.isNotEmpty && profile.phone.isNotEmpty ? ' | ' : ''}${profile.phone}',
-            metaRight: 'Date: $todayStr\nPeriod: $periodLabel',
-          ),
-          pw.SizedBox(height: 14),
-          pw.Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _kpiBox('Total Offices', '${rooms.length}'),
-              _kpiBox('Occupied Offices', '$occupied'),
-              _kpiBox('Vacant Offices', '$vacant'),
-              _kpiBox('Occupancy Rate', '${occupancyPct.toStringAsFixed(0)}%'),
-              _kpiBox('Monthly Rent', monthlyRent.toStringAsFixed(2)),
-              _kpiBox('Agreement Value', totalContractValue.toStringAsFixed(2)),
-              _kpiBox(
-                'Rent Collected - $periodLabel',
-                totalCollected.toStringAsFixed(2),
-              ),
-              _kpiBox('Active Alerts', '${alerts.length}'),
-            ],
-          ),
-          if (alerts.isNotEmpty) ...[
-            pw.SizedBox(height: 14),
-            pw.Text(
-              'Expiry and Payment Alerts - ${alerts.length}',
-              style: pw.TextStyle(
-                fontSize: 11.5,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColor.fromHex('#b91c1c'),
-              ),
-            ),
-            pw.SizedBox(height: 5),
-            ...alerts.map(
-              (a) => pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 3),
+        margin: const pw.EdgeInsets.fromLTRB(36, 32, 36, 28),
+        maxPages: 20 + rooms.length + filteredPayments.length + alerts.length,
+        header: (context) => context.pageNumber == 1
+            ? pw.SizedBox()
+            : pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 10),
                 child: pw.Text(
-                  '${a.badge}: ${a.message}',
-                  style: const pw.TextStyle(fontSize: 9.5),
+                  'Building report | $buildingName',
+                  style: pw.TextStyle(color: _muted, fontSize: 9),
                 ),
               ),
+        footer: (context) => pw.Container(
+          padding: const pw.EdgeInsets.only(top: 7),
+          margin: const pw.EdgeInsets.only(top: 10),
+          decoration: pw.BoxDecoration(
+            border: pw.Border(top: pw.BorderSide(color: _border, width: 0.6)),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Building report | $todayStr',
+                style: pw.TextStyle(fontSize: 8, color: _muted),
+              ),
+              pw.Text(
+                'Page ${context.pageNumber} of ${context.pagesCount}',
+                style: pw.TextStyle(fontSize: 8, color: _muted),
+              ),
+            ],
+          ),
+        ),
+        build: (context) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.only(bottom: 12),
+            decoration: pw.BoxDecoration(
+              border: pw.Border(
+                bottom: pw.BorderSide(color: _primary, width: 1.5),
+              ),
             ),
-          ],
-          pw.SizedBox(height: 14),
-          pw.Text(
-            'Office and Rental Summary - ${rooms.length} offices',
-            style: pw.TextStyle(
-              fontSize: 11.5,
-              fontWeight: pw.FontWeight.bold,
-              color: _primary,
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'Building report',
+                        style: pw.TextStyle(
+                          fontSize: 25,
+                          color: _primary,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        buildingName,
+                        style: pw.TextStyle(
+                          fontSize: 12,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      if (contact.isNotEmpty) ...[
+                        pw.SizedBox(height: 3),
+                        pw.Text(
+                          contact,
+                          style: pw.TextStyle(fontSize: 9, color: _muted),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                pw.SizedBox(width: 12),
+                pw.Text(
+                  'Report date: $todayStr\nPayments: $periodLabel',
+                  textAlign: pw.TextAlign.right,
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    color: _muted,
+                    lineSpacing: 3,
+                  ),
+                ),
+              ],
             ),
           ),
+          _buildingSectionHeading('Building summary'),
+          _metricRow([
+            ('Total offices', '${rooms.length}'),
+            ('Occupied', '$occupied'),
+            ('Vacant', '$vacant'),
+            ('Occupancy rate', '${occupancyPct.toStringAsFixed(0)}%'),
+          ]),
           pw.SizedBox(height: 6),
+          _metricRow([
+            ('Monthly rent', monthlyRent.toStringAsFixed(2)),
+            ('Agreement value', totalContractValue.toStringAsFixed(2)),
+            ('Rent collected', totalCollected.toStringAsFixed(2)),
+            ('Active alerts', '${alerts.length}'),
+          ]),
+          _buildingSectionHeading('Office directory (${rooms.length})'),
           if (rooms.isEmpty)
             pw.Text(
-              'No rooms added.',
-              style: pw.TextStyle(fontSize: 10, color: _muted),
+              'No offices added.',
+              style: pw.TextStyle(fontSize: 9, color: _muted),
             )
           else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontSize: 8.5,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-              ),
-              headerDecoration: pw.BoxDecoration(color: _primary),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
-              cellPadding: const pw.EdgeInsets.symmetric(
-                horizontal: 6,
-                vertical: 5,
-              ),
-              border: pw.TableBorder.all(color: _border, width: 0.5),
+            _buildingTable(
               headers: [
-                'Space',
-                'Block / Floor',
+                'Office',
+                'Location',
                 'Tenant',
                 'Term',
-                'End Date',
-                'Rent',
+                'Lease ends',
+                'Rent due',
+                'Monthly rent',
                 'Status',
               ],
-              data: rooms
-                  .map(
-                    (r) => [
-                      r.code,
-                      '${r.block} / ${r.floor}',
-                      r.isOccupied ? r.tenantName! : '-',
-                      r.isOccupied ? '${r.durationMonths ?? 3} Mo' : '-',
-                      r.isOccupied ? (r.tenantEndDate ?? '-') : '-',
-                      r.rent.toStringAsFixed(0),
-                      r.effectiveStatus(today),
-                    ],
-                  )
-                  .toList(),
+              widths: [0.9, 1.35, 1.5, 0.62, 1.06, 1.06, 1.1, 1.5],
+              numericColumn: 6,
+              rows: [
+                for (final room in rooms)
+                  [
+                    room.code,
+                    '${room.block} / ${room.floor}',
+                    room.isOccupied ? room.tenantName! : '-',
+                    room.isOccupied ? '${room.durationMonths ?? 3} mo' : '-',
+                    room.tenantEndDate ?? '-',
+                    room.nextPaymentDate ?? '-',
+                    room.rent.toStringAsFixed(2),
+                    room.effectiveStatus(today),
+                  ],
+              ],
             ),
-          pw.SizedBox(height: 16),
-          pw.Text(
-            'Payment History - $periodLabel, ${filteredPayments.length} records',
-            style: pw.TextStyle(
-              fontSize: 11.5,
-              fontWeight: pw.FontWeight.bold,
-              color: _primary,
-            ),
+          _buildingSectionHeading(
+            'Payments received (${filteredPayments.length})',
           ),
-          pw.SizedBox(height: 6),
           if (filteredPayments.isEmpty)
             pw.Text(
               'No payments recorded during this period.',
-              style: pw.TextStyle(fontSize: 10, color: _muted),
+              style: pw.TextStyle(fontSize: 9, color: _muted),
             )
           else
-            pw.TableHelper.fromTextArray(
-              headerStyle: pw.TextStyle(
-                fontSize: 8.5,
-                fontWeight: pw.FontWeight.bold,
-                color: PdfColors.white,
-              ),
-              headerDecoration: pw.BoxDecoration(color: _primary),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
-              cellPadding: const pw.EdgeInsets.symmetric(
-                horizontal: 6,
-                vertical: 5,
-              ),
-              border: pw.TableBorder.all(color: _border, width: 0.5),
+            _buildingTable(
               headers: [
-                'Paid Date',
-                'Room',
+                'Paid on',
+                'Office',
                 'Tenant',
                 'Period',
                 'Amount',
                 'Notes',
               ],
-              data: filteredPayments
-                  .map(
-                    (p) => [
-                      p.paidDate,
-                      roomCodeById['${p.roomId}'] ?? '#${p.roomId}',
-                      p.tenantName,
-                      '${p.periodMonths} Mo',
-                      p.amount.toStringAsFixed(2),
-                      p.notes.isEmpty ? '-' : p.notes,
-                    ],
-                  )
-                  .toList(),
+              widths: [1.08, 0.85, 1.65, 0.7, 1.05, 2.15],
+              numericColumn: 4,
+              rows: [
+                for (final payment in filteredPayments)
+                  [
+                    payment.paidDate,
+                    roomCodeById[payment.roomId] ?? '#${payment.roomId}',
+                    payment.tenantName,
+                    '${payment.periodMonths} mo',
+                    payment.amount.toStringAsFixed(2),
+                    payment.notes.isEmpty ? '-' : payment.notes,
+                  ],
+              ],
             ),
+          if (alerts.isNotEmpty) ...[
+            _buildingSectionHeading(
+              'Expiry and payment alerts (${alerts.length})',
+            ),
+            _buildingTable(
+              headers: ['Status', 'Details'],
+              widths: [1.2, 4],
+              rows: [
+                for (final alert in alerts) [alert.badge, alert.message],
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -566,8 +599,9 @@ class ReportPdfService {
     Room room,
     List<Payment> payments, {
     int? filterMonths,
+    DateTime? now,
   }) {
-    final filtered = filterPaymentsByMonths(payments, filterMonths);
+    final filtered = filterPaymentsByMonths(payments, filterMonths, now);
     final buf = StringBuffer();
     buf.writeln('Room Code,Paid Date,Tenant Name,Period Months,Amount,Notes');
     for (final p in filtered) {
@@ -692,32 +726,85 @@ class ReportPdfService {
     );
   }
 
-  static pw.Widget _kpiBox(String label, String value) {
-    return pw.Container(
-      width: 170,
-      padding: const pw.EdgeInsets.all(10),
-      decoration: pw.BoxDecoration(
-        color: _lightBg,
-        border: pw.Border.all(color: _border),
-        borderRadius: pw.BorderRadius.circular(6),
+  static pw.Widget _buildingSectionHeading(String title) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 13, bottom: 6),
+    child: pw.Text(
+      title,
+      style: pw.TextStyle(
+        fontSize: 11,
+        fontWeight: pw.FontWeight.bold,
+        color: _primary,
       ),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(label, style: pw.TextStyle(fontSize: 8.5, color: _muted)),
-          pw.SizedBox(height: 4),
-          pw.Text(
-            value,
-            style: pw.TextStyle(
-              fontSize: 12,
-              fontWeight: pw.FontWeight.bold,
-              color: _primary,
+    ),
+  );
+
+  static pw.Widget _buildingTable({
+    required List<String> headers,
+    required List<double> widths,
+    required List<List<String>> rows,
+    int? numericColumn,
+  }) => pw.TableHelper.fromTextArray(
+    headers: headers,
+    data: rows,
+    columnWidths: {
+      for (final (index, width) in widths.indexed)
+        index: pw.FlexColumnWidth(width),
+    },
+    cellAlignments: {?numericColumn: pw.Alignment.centerRight},
+    headerStyle: pw.TextStyle(
+      fontSize: 8,
+      fontWeight: pw.FontWeight.bold,
+      color: _primary,
+    ),
+    headerDecoration: pw.BoxDecoration(color: _lightBg),
+    oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey100),
+    cellStyle: const pw.TextStyle(fontSize: 8),
+    cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+    border: pw.TableBorder(
+      top: pw.BorderSide(color: _border, width: 0.5),
+      horizontalInside: pw.BorderSide(color: _border, width: 0.4),
+      bottom: pw.BorderSide(color: _border, width: 0.5),
+    ),
+  );
+
+  static pw.Widget _metricRow(List<(String, String)> metrics) => pw.Row(
+    children: [
+      for (final (index, (label, value)) in metrics.indexed) ...[
+        if (index > 0) pw.SizedBox(width: 6),
+        pw.Expanded(
+          child: pw.Container(
+            padding: const pw.EdgeInsets.all(8),
+            decoration: pw.BoxDecoration(
+              color: _lightBg,
+              border: pw.Border.all(color: _border, width: 0.5),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  label,
+                  style: pw.TextStyle(fontSize: 8.5, color: _muted),
+                ),
+                pw.SizedBox(height: 3),
+                pw.FittedBox(
+                  fit: pw.BoxFit.scaleDown,
+                  alignment: pw.Alignment.centerLeft,
+                  child: pw.Text(
+                    value,
+                    style: pw.TextStyle(
+                      fontSize: 13,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _primary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ],
+  );
 
   static pw.Widget _signatureBlock(String label) {
     return pw.Column(
