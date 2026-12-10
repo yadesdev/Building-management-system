@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import 'package:pdf/pdf.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../localization/app_localizations.dart';
 import '../models/payment.dart';
 import '../models/room.dart';
 import '../services/report_pdf_service.dart';
@@ -136,10 +137,10 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
         dynamicLayout: false,
         onLayout: (_) async => bytes,
       );
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Print failed: $e')));
+            .showSnackBar(SnackBar(content: Text(context.tr('printError'))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -150,8 +151,9 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
     setState(() => _busy = true);
     try {
       final bytes = await _previewBytes();
+      if (!mounted) return;
       final savedUri = await FilePicker.saveFile(
-        dialogTitle: 'Export PDF Report',
+        dialogTitle: context.tr('exportPdfReport'),
         fileName: '$_baseFileName.pdf',
         bytes: bytes,
         mimeType: 'application/pdf',
@@ -167,20 +169,23 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('PDF saved to $finalPath'),
+            content: Text(
+              context.tr('fileSavedLocally').replaceAll('{file}', finalPath),
+            ),
             action: savedUri.scheme == 'file'
                 ? SnackBarAction(
-                    label: 'Open',
+                    label: context.tr('open'),
                     onPressed: () => _openExternally(finalPath),
                   )
                 : null,
           ),
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Failed to export PDF: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('exportReportError'))),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -200,7 +205,7 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
           : ReportPdfService.buildBuildingCsv(widget.rooms, _reportDate);
 
       final savedUri = await FilePicker.saveFile(
-        dialogTitle: 'Export CSV Report',
+        dialogTitle: context.tr('exportCsvReport'),
         fileName: isRoomReport
             ? '$_baseFileName.csv'
             : 'building_offices_${DateHelpers.formatDate(_reportDate)}.csv',
@@ -216,14 +221,19 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
           : savedUri.toString();
 
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('CSV exported to $finalPath')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('fileSavedLocally').replaceAll('{file}', finalPath),
+            ),
+          ),
+        );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Failed to export CSV: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('exportReportError'))),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -240,16 +250,15 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
     } catch (_) {
       if (!mounted) return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Could not open the saved PDF.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(context.tr('fileOpenError'))));
   }
 
   @override
   Widget build(BuildContext context) {
     final title = isRoomReport
-        ? 'Room ${widget.room!.code} report'
-        : 'General building report';
+        ? context.tr('officeReport').replaceAll('{office}', widget.room!.code)
+        : context.tr('buildingReport');
     final months = {3, 6, 12, ?_selectedMonths}.toList()..sort();
 
     return RightSideSheetLayout(
@@ -268,18 +277,23 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
               child: DropdownButtonFormField<int>(
                 initialValue: _selectedMonths ?? 0,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Payment period',
+                decoration: InputDecoration(
+                  labelText: context.tr('paymentPeriod'),
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 items: [
-                  const DropdownMenuItem(value: 0, child: Text('All time')),
+                  DropdownMenuItem(
+                    value: 0,
+                    child: Text(context.tr('allTime')),
+                  ),
                   for (final month in months)
                     DropdownMenuItem(
                       value: month,
                       child: Text(
-                        month == 1 ? 'Last month' : 'Last $month months',
+                        context
+                            .tr(month == 1 ? 'lastMonth' : 'lastMonths')
+                            .replaceAll('{count}', '$month'),
                       ),
                     ),
                 ],
@@ -317,10 +331,10 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Could not load the PDF preview.'),
+                    Text(context.tr('pdfPreviewError')),
                     TextButton(
                       onPressed: _busy ? null : () => setState(_resetPreview),
-                      child: const Text('Try again'),
+                      child: Text(context.tr('tryAgain')),
                     ),
                   ],
                 ),
@@ -337,17 +351,17 @@ class _ReportPreviewSheetState extends State<ReportPreviewSheet> {
           TextButton.icon(
             onPressed: _busy ? null : _exportCsv,
             icon: const Icon(Icons.table_view_outlined, size: 18),
-            label: const Text('Export CSV'),
+            label: Text(context.tr('exportCsv')),
           ),
           OutlinedButton.icon(
             onPressed: _busy ? null : _exportPdf,
             icon: const Icon(Icons.download_outlined, size: 18),
-            label: const Text('Save PDF'),
+            label: Text(context.tr('savePdf')),
           ),
           FilledButton.icon(
             onPressed: _busy ? null : _printReport,
             icon: const Icon(Icons.print_outlined, size: 18),
-            label: const Text('Print'),
+            label: Text(context.tr('print')),
           ),
         ],
       ),

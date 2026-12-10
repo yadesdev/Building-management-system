@@ -13,6 +13,7 @@ import '../utils/date_helpers.dart';
 import '../localization/app_localizations.dart';
 import '../widgets/report_preview_sheet.dart';
 import '../widgets/room_dialog.dart';
+import '../widgets/rent_payment_status.dart';
 import '../widgets/room_table.dart';
 import '../widgets/search_bar.dart';
 import '../services/spreadsheet_service.dart';
@@ -80,7 +81,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
   Future<void> _importSpreadsheet() async {
     try {
       final result = await FilePicker.pickFiles(
-        dialogTitle: 'Select an Excel or CSV file',
+        dialogTitle: context.tr('selectSpreadsheet'),
         type: FileType.custom,
         allowedExtensions: const ['xlsx', 'csv'],
       );
@@ -124,14 +125,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Imported $added room${added == 1 ? '' : 's'} from spreadsheet.',
+            context.tr('officesImported').replaceAll('{count}', '$added'),
           ),
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not import spreadsheet: $error')),
+        SnackBar(content: Text(context.tr('importSpreadsheetError'))),
       );
     }
   }
@@ -157,10 +158,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(context.tr('officesExported'))));
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not export Excel file: $error')),
+        SnackBar(content: Text(context.tr('exportSpreadsheetError'))),
       );
     }
   }
@@ -211,7 +212,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
     }).toList();
   }
 
-  Future<void> _setPaymentStatus(Room room, bool paid) async {
+  Future<void> _setPaymentStatus(Room room, bool paid, int months) async {
+    final amount = paid ? room.rent * months : 0.0;
     final bloc = context.read<RoomBloc>();
     final due = room.nextPaymentDateParsed;
     final confirmed = await showDialog<bool>(
@@ -230,8 +232,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
             ],
             Text(
               paid
-                  ? 'Record ${room.rent.toStringAsFixed(2)} received for one month of rent?'
-                  : 'Record that the current rent is unpaid and keep the payment due?',
+                  ? '${rentMonthsLabel(context, months)} · ${amount.toStringAsFixed(2)}'
+                  : context.tr('confirmRentUnpaid'),
             ),
           ],
         ),
@@ -252,7 +254,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
       RoomRecordPayment(
         roomId: room.id!,
         tenantName: room.tenantName ?? '',
-        amount: paid ? room.rent : 0,
+        amount: amount,
+        periodMonths: months,
         paidDate: DateHelpers.formatDate(DateHelpers.today()),
         isPaid: paid,
         expectedRoom: room,
@@ -284,8 +287,10 @@ class _RoomsScreenState extends State<RoomsScreen> {
             const SizedBox(height: 16),
             _buildOfficeSummary(context),
             const SizedBox(height: 16),
-            _buildListControls(context),
-            const SizedBox(height: 8),
+            if (!scrollPage) ...[
+              _buildListControls(context),
+              const SizedBox(height: 8),
+            ],
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -346,7 +351,16 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
         return Padding(
           padding: EdgeInsets.all(compact ? 12 : 24),
-          child: scrollPage ? SingleChildScrollView(child: content) : content,
+          child: scrollPage
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildListControls(context),
+                    const SizedBox(height: 12),
+                    Expanded(child: SingleChildScrollView(child: content)),
+                  ],
+                )
+              : content,
         );
       },
     );

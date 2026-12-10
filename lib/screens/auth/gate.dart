@@ -6,7 +6,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../bloc/auth/auth_bloc.dart';
 import '../../bloc/auth/auth_event.dart';
 import '../../bloc/auth/auth_state.dart';
+import '../../localization/app_localizations.dart';
 import '../../services/remembered_login_service.dart';
+import '../../widgets/startup_screen.dart';
 import '../home.dart';
 import 'auth_page.dart';
 
@@ -58,10 +60,8 @@ class _GateViewState extends State<_GateView> {
       },
       child: BlocBuilder<AuthBloc, AuthState>(
         builder: (context, state) {
-          if (checkingRememberedLogin) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
+          if (checkingRememberedLogin || state is AuthInitial) {
+            return const StartupScreen();
           }
 
           // Keep the login form mounted while a manual sign-in is in progress.
@@ -72,9 +72,7 @@ class _GateViewState extends State<_GateView> {
                 onSuccess: () => setState(() => signedIn = true),
               );
             }
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
+            return const StartupScreen();
           }
 
           if (signedIn) {
@@ -124,15 +122,11 @@ class _GateViewState extends State<_GateView> {
         checkingRememberedLogin = false;
         signedIn = remembered;
       });
-    } catch (error) {
+    } catch (_) {
       if (!mounted || !context.mounted) return;
       setState(() => checkingRememberedLogin = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not access saved sign-in. Please sign in manually. $error',
-          ),
-        ),
+        SnackBar(content: Text(context.tr('savedSignInReadError'))),
       );
     }
   }
@@ -140,10 +134,10 @@ class _GateViewState extends State<_GateView> {
   Future<void> _clearRememberedLogin(BuildContext context) async {
     try {
       await RememberedLoginService.clear();
-    } catch (error) {
+    } catch (_) {
       if (!mounted || !context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not clear saved sign-in: $error')),
+        SnackBar(content: Text(context.tr('savedSignInClearError'))),
       );
     }
   }

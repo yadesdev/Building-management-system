@@ -122,6 +122,15 @@ class RoomAddTenantDocuments extends RoomEvent {
   List<Object?> get props => [tenantId, paths];
 }
 
+class RoomDeleteCustomer extends RoomEvent {
+  final Room customer;
+
+  const RoomDeleteCustomer({required this.customer});
+
+  @override
+  List<Object?> get props => [customer];
+}
+
 class RoomChangeCustomerAssignment extends RoomEvent {
   final Room customer;
   final int? targetRoomId;

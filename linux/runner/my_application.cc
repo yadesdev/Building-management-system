@@ -47,14 +47,21 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Haven - Building Manager");
+    gtk_header_bar_set_title(header_bar, "BMS - Building Manager");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "Haven - Building Manager");
+    gtk_window_set_title(window, "BMS - Building Manager");
   }
 
   gtk_window_set_default_size(window, 1280, 720);
+
+  g_autoptr(GtkCssProvider) startup_style = gtk_css_provider_new();
+  gtk_css_provider_load_from_data(
+      startup_style, "window { background-color: #173e35; }", -1, nullptr);
+  gtk_style_context_add_provider(
+      gtk_widget_get_style_context(GTK_WIDGET(window)),
+      GTK_STYLE_PROVIDER(startup_style), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -62,47 +69,12 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
+  // Match Flutter's startup screen before the first frame is painted.
+  gdk_rgba_parse(&background_color, "#173e35");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
-  GtkWidget* splash = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
-  gtk_widget_set_name(splash, "haven-splash");
-  gtk_widget_set_halign(splash, GTK_ALIGN_FILL);
-  gtk_widget_set_valign(splash, GTK_ALIGN_FILL);
-
-  GtkWidget* splash_content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-  gtk_widget_set_halign(splash_content, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign(splash_content, GTK_ALIGN_CENTER);
-
-  GtkWidget* logo = gtk_image_new_from_icon_name("office-building-symbolic",
-                                                   GTK_ICON_SIZE_DIALOG);
-  GtkWidget* title = gtk_label_new("HAVEN");
-  GtkWidget* subtitle = gtk_label_new("Building Manager");
-
-  gtk_box_pack_start(GTK_BOX(splash_content), logo, FALSE, FALSE, 0);
-  gtk_box_pack_start(GTK_BOX(splash_content), title, FALSE, FALSE, 0);
-  gtk_box_pack_start(GTK_BOX(splash_content), subtitle, FALSE, FALSE, 0);
-  gtk_box_pack_start(GTK_BOX(splash), splash_content, TRUE, TRUE, 0);
-
-  GtkCssProvider* css = gtk_css_provider_new();
-  gtk_css_provider_load_from_data(
-      css,
-      "#haven-splash { background-color: #173e35; }"
-      "#haven-splash label { color: #ffffff; }",
-      -1,
-      nullptr);
-  gtk_style_context_add_provider_for_screen(
-      gdk_screen_get_default(),
-      GTK_STYLE_PROVIDER(css),
-      GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-  g_object_unref(css);
-
-  // Show the real Flutter window immediately. The native splash is intentionally
-  // not layered over the Flutter view because it can leave a blank covering layer.
   gtk_widget_show(GTK_WIDGET(window));
   gtk_window_present(window);
 

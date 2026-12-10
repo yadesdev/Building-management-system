@@ -121,7 +121,7 @@ class _AuthPageState extends State<AuthPage> {
                     children: [
                       Text(
                         widget.firstRun
-                            ? 'Set up your workspace'
+                            ? context.tr('setupWorkspace')
                             : context.tr('welcomeBack'),
                         style: const TextStyle(
                           fontSize: 28,
@@ -132,8 +132,8 @@ class _AuthPageState extends State<AuthPage> {
                       const SizedBox(height: 8),
                       Text(
                         widget.firstRun
-                            ? 'Create the local administrator account.'
-                            : 'Sign in to manage your building.',
+                            ? context.tr('createLocalAdmin')
+                            : context.tr('signInToManage'),
                         style: const TextStyle(color: Colors.black54),
                       ),
                       const SizedBox(height: 30),
@@ -178,29 +178,33 @@ class _AuthPageState extends State<AuthPage> {
                       ),
                       if (widget.firstRun) ...[
                         const SizedBox(height: 15),
-                        _field(confirm, 'Confirm password', Icons.lock_reset),
+                        _field(
+                          confirm,
+                          context.tr('confirmPassword'),
+                          Icons.lock_reset,
+                        ),
                         const SizedBox(height: 15),
                         _field(
                           buildingName,
-                          'Building name',
+                          context.tr('buildingName'),
                           Icons.apartment_rounded,
                         ),
                         const SizedBox(height: 15),
                         _field(
                           buildingAddress,
-                          'Building address',
+                          context.tr('buildingAddress'),
                           Icons.location_on_outlined,
                         ),
                         const SizedBox(height: 15),
                         _field(
                           buildingPhone,
-                          'Building phone',
+                          context.tr('buildingPhone'),
                           Icons.phone_outlined,
                         ),
                         const SizedBox(height: 15),
                         _field(
                           buildingManager,
-                          'Property manager name',
+                          context.tr('propertyManager'),
                           Icons.badge_outlined,
                         ),
                       ],
@@ -217,7 +221,9 @@ class _AuthPageState extends State<AuthPage> {
                             return Padding(
                               padding: const EdgeInsets.only(top: 12),
                               child: Text(
-                                state.message,
+                                state.localizationKey == null
+                                    ? state.message
+                                    : context.tr(state.localizationKey!),
                                 style: const TextStyle(
                                   color: AppColors.errorColor,
                                 ),
@@ -241,9 +247,9 @@ class _AuthPageState extends State<AuthPage> {
                                   : () => _submit(context),
                               child: Text(
                                 isLoading
-                                    ? 'Please wait…'
+                                    ? context.tr('pleaseWait')
                                     : widget.firstRun
-                                    ? 'Create workspace'
+                                    ? context.tr('createWorkspace')
                                     : context.tr('signIn'),
                               ),
                             ),
@@ -251,8 +257,8 @@ class _AuthPageState extends State<AuthPage> {
                         },
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Authentication works without an internet connection.',
+                      Text(
+                        context.tr('offlineAuthentication'),
                         style: TextStyle(color: Colors.black45, fontSize: 12),
                       ),
                     ],
@@ -299,14 +305,10 @@ class _AuthPageState extends State<AuthPage> {
   Future<void> _updateRememberedLogin() async {
     try {
       await RememberedLoginService.setRemembered(rememberLogin);
-    } catch (error) {
+    } catch (_) {
       if (!mounted || !context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Could not update saved sign-in on this device: $error',
-          ),
-        ),
+        SnackBar(content: Text(context.tr('savedSignInUpdateError'))),
       );
     }
   }
@@ -324,8 +326,10 @@ class _AuthPageState extends State<AuthPage> {
     if (username.isEmpty || password.length < AppConstants.minPasswordLength) {
       setState(
         () => setupError = widget.firstRun
-            ? 'Enter a username and password of at least ${AppConstants.minPasswordLength} characters.'
-            : 'Enter your username and password.',
+            ? context
+                  .tr('accountFieldsRequired')
+                  .replaceAll('{count}', '${AppConstants.minPasswordLength}')
+            : context.tr('signInFieldsRequired'),
       );
       return;
     }
@@ -333,11 +337,11 @@ class _AuthPageState extends State<AuthPage> {
     final authBloc = context.read<AuthBloc>();
     if (widget.firstRun) {
       if (confirm.text != password) {
-        setState(() => setupError = 'Passwords do not match.');
+        setState(() => setupError = context.tr('passwordsDoNotMatch'));
         return;
       }
       if (buildingName.text.trim().isEmpty) {
-        setState(() => setupError = 'Building name is required.');
+        setState(() => setupError = context.tr('buildingNameRequired'));
         return;
       }
       setState(() => setupError = null);
@@ -350,11 +354,9 @@ class _AuthPageState extends State<AuthPage> {
             managerName: buildingManager.text.trim(),
           ),
         );
-      } catch (error) {
+      } catch (_) {
         if (mounted) {
-          setState(
-            () => setupError = 'Could not save building profile: $error',
-          );
+          setState(() => setupError = context.tr('buildingProfileSaveError'));
         }
         return;
       }

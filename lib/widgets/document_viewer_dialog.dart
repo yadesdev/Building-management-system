@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:printing/printing.dart';
 
+import '../localization/app_localizations.dart';
 import '../services/local_file_service.dart';
 import 'right_side_sheet.dart';
 
@@ -43,11 +44,10 @@ class DocumentViewerDialog extends StatelessWidget {
       } else if (Platform.isWindows) {
         await Process.run('cmd', ['/c', 'start', '', filePath]);
       }
-    } catch (e) {
+    } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open file externally: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(context.tr('fileOpenError'))));
       }
     }
   }
@@ -67,14 +67,14 @@ class DocumentViewerDialog extends StatelessWidget {
       icon: isImagePath(filePath)
           ? Icons.image_rounded
           : isPdfPath(filePath)
-              ? Icons.picture_as_pdf_rounded
-              : Icons.description_rounded,
+          ? Icons.picture_as_pdf_rounded
+          : Icons.description_rounded,
       headerActions: [
         if (exists) ...[
           OutlinedButton.icon(
             onPressed: () => _openExternally(context),
             icon: const Icon(Icons.open_in_new_rounded, size: 16),
-            label: const Text('Open Externally'),
+            label: Text(context.tr('openExternally')),
           ),
           const SizedBox(width: 6),
         ],
@@ -92,8 +92,8 @@ class DocumentViewerDialog extends StatelessWidget {
                       color: Colors.black38,
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'File not found on local storage',
+                    Text(
+                      context.tr('customerFileMissing'),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
@@ -130,13 +130,13 @@ class DocumentViewerDialog extends StatelessWidget {
                   file,
                   fit: BoxFit.contain,
                   errorBuilder: (_, error, _) => Text(
-                    'Unable to render image: $error',
+                    context.tr('imagePreviewError'),
                     style: const TextStyle(color: Colors.white70),
                   ),
                 ),
               ),
             ),
-            const Positioned(
+            Positioned(
               bottom: 12,
               right: 16,
               child: DecoratedBox(
@@ -147,7 +147,7 @@ class DocumentViewerDialog extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   child: Text(
-                    'Scroll or pinch to zoom · Drag to pan',
+                    context.tr('zoomInstructions'),
                     style: TextStyle(color: Colors.white70, fontSize: 11),
                   ),
                 ),
@@ -179,12 +179,12 @@ class DocumentViewerDialog extends StatelessWidget {
                   color: Colors.black38,
                 ),
                 const SizedBox(height: 12),
-                Text('Could not render PDF inline: $error'),
+                Text(context.tr('pdfPreviewError')),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: () => _openExternally(context),
                   icon: const Icon(Icons.open_in_new_rounded),
-                  label: const Text('Open in System Viewer'),
+                  label: Text(context.tr('openSystemViewer')),
                 ),
               ],
             ),
@@ -211,8 +211,8 @@ class DocumentViewerDialog extends StatelessWidget {
             ),
           ),
         );
-      } catch (e) {
-        return Center(child: Text('Failed to read file: $e'));
+      } catch (_) {
+        return Center(child: Text(context.tr('fileReadError')));
       }
     }
 
@@ -245,14 +245,14 @@ class DocumentViewerDialog extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Type: ${ext.isEmpty ? 'Document' : ext.toUpperCase()} · Size: ${LocalFileService.formatFileSize(filePath)}',
+                '${context.tr('fileType')} · ${ext.isEmpty ? context.tr('document') : ext.toUpperCase()} · ${context.tr('fileSize')} · ${LocalFileService.formatFileSize(filePath)}',
                 style: const TextStyle(color: Colors.black54, fontSize: 13),
               ),
               const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: () => _openExternally(context),
                 icon: const Icon(Icons.open_in_new_rounded),
-                label: const Text('Open in System Viewer'),
+                label: Text(context.tr('openSystemViewer')),
               ),
             ],
           ),

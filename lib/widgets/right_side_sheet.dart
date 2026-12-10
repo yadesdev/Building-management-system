@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../localization/app_localizations.dart';
 import '../utils/constants.dart';
 
 /// Displays a panel that slides in smoothly from the right side of the screen.
@@ -153,7 +154,7 @@ class RightSideSheetLayout extends StatelessWidget {
               ),
               ...headerActions,
               IconButton(
-                tooltip: 'Close',
+                tooltip: context.tr('close'),
                 onPressed: onClose ?? () => Navigator.pop(context),
                 icon: const Icon(Icons.close_rounded),
               ),

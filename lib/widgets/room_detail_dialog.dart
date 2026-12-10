@@ -17,6 +17,7 @@ import '../utils/date_helpers.dart';
 import 'document_viewer_dialog.dart';
 import 'report_preview_sheet.dart';
 import 'right_side_sheet.dart';
+import 'rent_payment_status.dart';
 import 'room_dialog.dart';
 import 'tenant_dialog.dart';
 
@@ -76,12 +77,10 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
         return;
       }
       bloc.add(RoomAddTenantDocuments(tenantId: tenantId, paths: paths));
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to upload customer documents: $error'),
-          ),
+          SnackBar(content: Text(context.tr('customerFileUploadError'))),
         );
       }
     } finally {
@@ -142,14 +141,14 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(context.tr('cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.errorColor,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(context.tr('delete')),
           ),
         ],
       ),
@@ -180,6 +179,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
           data: {
             'name': result['name'],
             'phone': result['phone'],
+            'alternate_phone': result['alternate_phone'],
             'email': result['email'],
             'id_number': result['id_number'],
             'start_date': result['start_date'],
@@ -203,9 +203,11 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     final paid = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Renew for $months months'),
+        title: Text(_renewLabel(months)),
         content: Text(
-          'Record ${amount.toStringAsFixed(2)} as received for this renewal, or mark the renewal as not paid.',
+          context
+              .tr('confirmRenewalPayment')
+              .replaceAll('{amount}', amount.toStringAsFixed(2)),
         ),
         actions: [
           TextButton(
@@ -268,7 +270,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
       width: 450,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => RightSideSheetLayout(
-          title: 'Record Rent Payment',
+          title: context.tr('recordRentPayment'),
           subtitle:
               '${context.tr('office')} ${room.code} · ${room.tenantName ?? ''}',
           icon: Icons.payments_outlined,
@@ -286,8 +288,8 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Payment Period',
+                    Text(
+                      context.tr('paymentPeriod'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -300,7 +302,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                       children: [
                         for (final m in const [1, 3, 6])
                           ChoiceChip(
-                            label: Text(m == 1 ? '1 Month' : '$m Months'),
+                            label: Text(rentMonthsLabel(context, m)),
                             selected: periodMonths == m,
                             onSelected: (_) {
                               setLocal(() {
@@ -319,14 +321,14 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                       validator: (value) {
                         final amount = double.tryParse(value?.trim() ?? '');
                         return amount == null || !amount.isFinite || amount < 0
-                            ? 'Enter a valid amount.'
+                            ? context.tr('validAmountRequired')
                             : null;
                       },
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Amount received',
+                      decoration: InputDecoration(
+                        labelText: context.tr('amountReceived'),
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -335,8 +337,8 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                     TextField(
                       onChanged: (value) => notes = value,
                       maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: 'Reference / notes (optional)',
+                      decoration: InputDecoration(
+                        labelText: context.tr('paymentReference'),
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -351,7 +353,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
             children: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(context.tr('cancel')),
               ),
               const SizedBox(width: 10),
               FilledButton.icon(
@@ -361,7 +363,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                   }
                 },
                 icon: const Icon(Icons.check_rounded, size: 18),
-                label: const Text('Save payment'),
+                label: Text(context.tr('savePayment')),
               ),
             ],
           ),
@@ -430,13 +432,20 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved ${p.basename(path)} locally.')),
+          SnackBar(
+            content: Text(
+              context
+                  .tr('fileSavedLocally')
+                  .replaceAll('{file}', p.basename(path)),
+            ),
+          ),
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Failed to upload file: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('customerFileUploadError'))),
+        );
       }
     }
   }
@@ -474,7 +483,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              status,
+              localizedOfficeStatus(context, status),
               style: TextStyle(
                 color: fg,
                 fontSize: 12,
@@ -505,10 +514,13 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                         unselectedLabelColor: Colors.black54,
                         indicatorColor: AppColors.primary,
                         tabs: [
-                          Tab(text: context.tr('overview')),
-                          Tab(text: context.tr('customerTab')),
-                          Tab(text: context.tr('paymentsTab')),
-                          Tab(text: context.tr('filesTab')),
+                          _detailTab(Icons.dashboard_outlined, 'overview'),
+                          _detailTab(
+                            Icons.person_outline_rounded,
+                            'customerTab',
+                          ),
+                          _detailTab(Icons.payments_outlined, 'paymentsTab'),
+                          _detailTab(Icons.folder_outlined, 'filesTab'),
                         ],
                       ),
                     ),
@@ -564,7 +576,9 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                                         Icons.picture_as_pdf_outlined,
                                         size: 18,
                                       ),
-                                      label: const Text('3-Mo Report / PDF'),
+                                      label: Text(
+                                        context.tr('threeMonthReport'),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -597,6 +611,17 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     );
   }
 
+  Tab _detailTab(IconData icon, String label) => Tab(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 17),
+        const SizedBox(width: 6),
+        Flexible(child: Text(context.tr(label))),
+      ],
+    ),
+  );
+
   Widget _buildRentAction(Room room, bool covered) {
     return covered
         ? Chip(
@@ -625,59 +650,67 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
             ),
             label: Text(
               room.isOccupied
-                  ? 'Record Rent Payment'
-                  : 'Assign Tenant & Agreement',
+                  ? context.tr('recordRentPayment')
+                  : context.tr('assignTenantAgreement'),
             ),
           );
   }
 
   Widget _buildOfficeActions(Room room, List<Payment> payments, bool covered) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        _buildRentAction(room, covered),
-        OutlinedButton.icon(
-          onPressed: () => _editRoom(room),
-          icon: const Icon(Icons.edit_outlined, size: 18),
-          label: Text(context.tr('editRoomTitle')),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => ReportPreviewSheet.openForRoom(
-            context,
-            room: room,
-            payments: payments,
-            replaceCurrent: true,
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderColor),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _buildRentAction(room, covered),
+          OutlinedButton.icon(
+            onPressed: () => _editRoom(room),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(context.tr('editRoomTitle')),
           ),
-          icon: const Icon(Icons.print_outlined, size: 18),
-          label: Text(context.tr('reportPdf')),
-        ),
-        MenuAnchor(
-          builder: (context, controller, _) => IconButton.outlined(
-            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-            onPressed: () =>
-                controller.isOpen ? controller.close() : controller.open(),
-            icon: const Icon(Icons.more_horiz_rounded),
-          ),
-          menuChildren: [
-            MenuItemButton(
-              onPressed: () => _deleteRoom(room),
-              leadingIcon: const Icon(
-                Icons.delete_outline,
-                color: AppColors.errorColor,
-              ),
-              child: Text(context.tr('deleteRoom')),
+          OutlinedButton.icon(
+            onPressed: () => ReportPreviewSheet.openForRoom(
+              context,
+              room: room,
+              payments: payments,
+              replaceCurrent: true,
             ),
-          ],
-        ),
-      ],
+            icon: const Icon(Icons.print_outlined, size: 18),
+            label: Text(context.tr('reportPdf')),
+          ),
+          MenuAnchor(
+            builder: (context, controller, _) => IconButton.outlined(
+              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+              onPressed: () =>
+                  controller.isOpen ? controller.close() : controller.open(),
+              icon: const Icon(Icons.more_horiz_rounded),
+            ),
+            menuChildren: [
+              MenuItemButton(
+                onPressed: () => _deleteRoom(room),
+                leadingIcon: const Icon(
+                  Icons.delete_outline,
+                  color: AppColors.errorColor,
+                ),
+                child: Text(context.tr('deleteRoom')),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildAlertBanner(Room room, int? daysLeft, int overdueDays) {
     final messages = <String>[];
-    final amharic = context.l10n.locale.languageCode == 'am';
+    final amharic = context.appLocale.languageCode == 'am';
     if (room.isAgreementExpired() && daysLeft != null) {
       messages.add(
         amharic
@@ -745,15 +778,17 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     final hasPhoto = LocalFileService.isImagePath(room.imagePath);
 
     return _card(
-      title: 'Office Details',
+      title: context.tr('officeDetails'),
       icon: Icons.apartment_outlined,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (hasPhoto) ...[
             GestureDetector(
-              onTap: () =>
-                  _openDocViewer('Office ${room.code} Photo', room.imagePath!),
+              onTap: () => _openDocViewer(
+                '${context.tr('roomPhoto')} · ${room.code}',
+                room.imagePath!,
+              ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: Stack(
@@ -779,14 +814,21 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                         color: Colors.black54,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.zoom_in, color: Colors.white, size: 15),
-                          SizedBox(width: 4),
+                          const Icon(
+                            Icons.zoom_in,
+                            color: Colors.white,
+                            size: 15,
+                          ),
+                          const SizedBox(width: 4),
                           Text(
-                            'Click to view',
-                            style: TextStyle(color: Colors.white, fontSize: 11),
+                            context.tr('clickToView'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
@@ -808,7 +850,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
             ),
           ],
           if (room.roomNotes != null && room.roomNotes!.isNotEmpty)
-            _infoRow('Notes', room.roomNotes!),
+            _infoRow(context.tr('leaseNotes'), room.roomNotes!),
         ],
       ),
     );
@@ -816,24 +858,24 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
 
   Widget _buildDocumentsCard(Room room) {
     return _card(
-      title: 'Files & Images (Offline)',
+      title: context.tr('offlineFiles'),
       icon: Icons.folder_outlined,
       child: Column(
         children: [
           _docTile(
-            title: 'Office Photo',
+            title: context.tr('roomPhoto'),
             path: room.imagePath,
-            emptyLabel: 'No office photo attached',
+            emptyLabel: context.tr('noOfficePhoto'),
             icon: Icons.photo_library_outlined,
             onUpload: () => _quickAttach(room, 'room_photo'),
           ),
           const Divider(height: 18),
           _docTile(
-            title: 'Rental Agreement',
+            title: context.tr('leaseAgreementDocument'),
             path: room.agreementPath,
             emptyLabel: room.isOccupied
-                ? 'No agreement document attached'
-                : 'Assign a tenant to attach agreement',
+                ? context.tr('noRentalAgreement')
+                : context.tr('attachLeaseNeedsTenant'),
             icon: Icons.description_outlined,
             onUpload: room.isOccupied
                 ? () => _quickAttach(room, 'agreement')
@@ -841,11 +883,11 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
           ),
           const Divider(height: 18),
           _docTile(
-            title: 'Customer ID / Passport',
+            title: context.tr('customerIdNumber'),
             path: room.identityPath,
             emptyLabel: room.isOccupied
-                ? 'No customer ID attached'
-                : 'Assign a tenant to attach customer ID',
+                ? context.tr('noCustomerId')
+                : context.tr('attachIdNeedsTenant'),
             icon: Icons.badge_outlined,
             onUpload: room.isOccupied
                 ? () => _quickAttach(room, 'identity')
@@ -957,8 +999,8 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
               if (hasFile)
                 Text(
                   exists
-                      ? 'Stored offline · ${LocalFileService.formatFileSize(path)}'
-                      : 'File missing locally',
+                      ? '${context.tr('storedOffline')} · ${LocalFileService.formatFileSize(path)}'
+                      : context.tr('customerFileMissing'),
                   style: TextStyle(
                     fontSize: 11,
                     color: exists
@@ -971,13 +1013,21 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
         ),
         if (exists)
           IconButton(
-            tooltip: 'View $title',
+            tooltip: context
+                .tr('customerViewDocument')
+                .replaceAll('{document}', title),
             onPressed: () => _openDocViewer(title, path),
             icon: const Icon(Icons.visibility_outlined, size: 20),
           ),
         if (onUpload != null)
           Tooltip(
-            message: hasFile ? 'Replace $title' : 'Upload $title',
+            message: context
+                .tr(
+                  hasFile
+                      ? 'customerReplaceDocument'
+                      : 'customerAttachDocument',
+                )
+                .replaceAll('{document}', title),
             child: IconButton.filledTonal(
               onPressed: onUpload,
               icon: const Icon(Icons.upload_file_outlined, size: 20),
@@ -987,70 +1037,110 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     );
   }
 
+  String _renewLabel(int months) => context
+      .tr('renewForMonths')
+      .replaceAll('{period}', rentMonthsLabel(context, months));
+
   Widget _buildTenantCard(Room room, int? daysLeft) {
     if (!room.isOccupied) {
       return _card(
-        title: 'Tenant & Lease',
+        title: context.tr('tenantAndLease'),
         icon: Icons.assignment_ind_outlined,
-        child: const Text(
-          'This office is currently vacant.',
+        child: Text(
+          context.tr('officeCurrentlyVacant'),
           style: TextStyle(color: Colors.black54),
         ),
         trailing: TextButton(
           onPressed: () => _editTenant(room),
-          child: const Text('Assign tenant'),
+          child: Text(context.tr('assignTenant')),
         ),
       );
     }
 
     final durationLabel = room.durationMonths != null
-        ? '${room.durationMonths} Months'
-        : 'Custom';
+        ? rentMonthsLabel(context, room.durationMonths!)
+        : context.tr('leaseCustomDuration');
     return _card(
-      title: 'Tenant & Lease',
+      title: context.tr('tenantAndLease'),
       icon: Icons.assignment_ind_outlined,
       trailing: TextButton.icon(
         onPressed: () => _editTenant(room),
         icon: const Icon(Icons.edit_outlined, size: 16),
-        label: const Text('Edit'),
+        label: Text(context.tr('edit')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _infoRow('Tenant Name', room.tenantName ?? '—'),
+          Row(
+            children: [
+              const CircleAvatar(
+                radius: 21,
+                backgroundColor: Color(0xffe8f4ef),
+                foregroundColor: AppColors.primary,
+                child: Icon(Icons.person_outline_rounded),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  room.tenantName!,
+                  style: const TextStyle(
+                    color: AppColors.textDark,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           _infoRow(
-            'Phone',
+            context.tr('phone'),
             (room.tenantPhone?.isNotEmpty == true) ? room.tenantPhone! : '—',
           ),
+          if (room.tenantAlternatePhone?.isNotEmpty == true)
+            _infoRow(context.tr('alternatePhone'), room.tenantAlternatePhone!),
           _infoRow(
-            'Email',
+            context.tr('customerEmail'),
             (room.tenantEmail?.isNotEmpty == true) ? room.tenantEmail! : '—',
           ),
           _infoRow(
-            'ID / Passport',
+            context.tr('customerIdNumber'),
             (room.tenantIdNumber?.isNotEmpty == true)
                 ? room.tenantIdNumber!
                 : '—',
           ),
-          const Divider(height: 20),
-          _infoRow('Agreement Duration', durationLabel),
-          _infoRow('Start Date', room.tenantStartDate ?? '—'),
-          _infoRow('End Date', room.tenantEndDate ?? '—'),
-          if (daysLeft != null) ...[
-            const SizedBox(height: 2),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _renewalStatus(daysLeft),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            decoration: BoxDecoration(
+              color: AppColors.lightSurface,
+              borderRadius: BorderRadius.circular(12),
             ),
-          ],
-          _infoRow(
-            'Total Agreement Value',
-            room.totalContractValue.toStringAsFixed(0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _infoRow(context.tr('agreementDuration'), durationLabel),
+                _infoRow(context.tr('startDate'), room.tenantStartDate ?? '—'),
+                _infoRow(context.tr('endDate'), room.tenantEndDate ?? '—'),
+                _infoRow(
+                  context.tr('contractValue'),
+                  room.totalContractValue.toStringAsFixed(0),
+                ),
+                if (daysLeft != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _renewalStatus(daysLeft),
+                  ),
+              ],
+            ),
           ),
+          if (room.lastPaidDate?.isNotEmpty == true ||
+              room.notes?.isNotEmpty == true)
+            const SizedBox(height: 12),
           if (room.lastPaidDate != null && room.lastPaidDate!.isNotEmpty)
-            _infoRow('Last Payment Date', room.lastPaidDate!),
+            _infoRow(context.tr('lastPaymentDate'), room.lastPaidDate!),
           if (room.notes != null && room.notes!.isNotEmpty)
-            _infoRow('Notes', room.notes!),
+            _infoRow(context.tr('leaseNotes'), room.notes!),
           const SizedBox(height: 14),
           Wrap(
             spacing: 8,
@@ -1059,12 +1149,12 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
               OutlinedButton.icon(
                 onPressed: () => _renewAgreement(room, 3),
                 icon: const Icon(Icons.autorenew_rounded, size: 18),
-                label: const Text('Renew 3 Mo'),
+                label: Text(_renewLabel(3)),
               ),
               OutlinedButton.icon(
                 onPressed: () => _renewAgreement(room, 6),
                 icon: const Icon(Icons.autorenew_rounded, size: 18),
-                label: const Text('Renew 6 Mo'),
+                label: Text(_renewLabel(6)),
               ),
             ],
           ),
@@ -1091,8 +1181,10 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
               .tr(daysLeft.abs() == 1 ? 'expiredOneDayAgo' : 'expiredDaysAgo')
               .replaceAll('{days}', '${daysLeft.abs()}')
         : daysLeft == 0
-        ? 'Renewal due today'
-        : 'Renews in $daysLeft day${daysLeft == 1 ? '' : 's'}';
+        ? context.tr('renewalDueToday')
+        : context
+              .tr(daysLeft == 1 ? 'renewalInOneDay' : 'renewalInDays')
+              .replaceAll('{days}', '$daysLeft');
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1116,27 +1208,48 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
       title: '${context.tr('paymentHistory')} (${payments.length})',
       icon: Icons.receipt_long_outlined,
       child: payments.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'No rent payment activity recorded for this office yet.',
+                context.tr('noPaymentActivity'),
                 style: TextStyle(color: Colors.black54, fontSize: 13),
               ),
             )
           : Column(
+              spacing: 8,
               children: payments.map((pay) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                final notes = switch (pay.notes) {
+                  'Agreement renewal' => context.tr('agreementRenewal'),
+                  'Marked paid from dashboard alert' => context.tr(
+                    'dashboardAlertPayment',
+                  ),
+                  _ => pay.notes,
+                };
+                final foreground = pay.isPaid
+                    ? AppColors.successColor
+                    : const Color(0xff854d0e);
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.lightSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderColor),
+                  ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        pay.isPaid
-                            ? Icons.check_circle_outline
-                            : Icons.schedule_rounded,
-                        size: 18,
-                        color: pay.isPaid
-                            ? AppColors.successColor
-                            : const Color(0xffb45309),
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: pay.isPaid
+                            ? const Color(0xffe8f4ef)
+                            : const Color(0xfffff7df),
+                        foregroundColor: foreground,
+                        child: Icon(
+                          pay.isPaid
+                              ? Icons.check_rounded
+                              : Icons.schedule_rounded,
+                          size: 17,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -1144,9 +1257,10 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${pay.isPaid ? '${context.tr('paid')} · ${pay.amount.toStringAsFixed(2)}' : context.tr('notPaid')} · ${pay.periodMonths} month(s)',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                              '${pay.isPaid ? '${context.tr('paid')} · ${pay.amount.toStringAsFixed(2)}' : context.tr('notPaid')} · ${rentMonthsLabel(context, pay.periodMonths)}',
+                              style: TextStyle(
+                                color: foreground,
+                                fontWeight: FontWeight.w700,
                                 fontSize: 13,
                               ),
                             ),
@@ -1167,9 +1281,9 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                                 ),
                               ),
                             Text(
-                              pay.notes.isEmpty
+                              notes.isEmpty
                                   ? pay.paidDate
-                                  : '${pay.paidDate} · ${pay.notes}',
+                                  : '${pay.paidDate} · $notes',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Colors.black54,
@@ -1196,7 +1310,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.borderColor),
       ),
       child: Column(
@@ -1247,7 +1361,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
       ),
       if (room.isOccupied)
         (
-          'Next Payment Due',
+          context.tr('nextPaymentDue'),
           room.nextPaymentDate?.isNotEmpty == true
               ? room.nextPaymentDate!
               : '—',
@@ -1257,7 +1371,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 8.0;
+        const gap = 10.0;
         final columns = constraints.maxWidth >= 540 ? metrics.length : 2;
         final itemWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -1271,22 +1385,41 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                 width: columns == 2 && index == 2
                     ? constraints.maxWidth
                     : itemWidth,
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
+                  color: index == 0 ? AppColors.darkSurface : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppColors.borderColor),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, color: AppColors.primary, size: 18),
-                    const SizedBox(height: 6),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: index == 0
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : const Color(0xffe8f4ef),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Icon(
+                          icon,
+                          color: index == 0
+                              ? AppColors.accentLight
+                              : AppColors.primary,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Text(
                       label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Colors.black54,
+                        color: index == 0
+                            ? AppColors.accentLight
+                            : Colors.black54,
                       ),
                     ),
                     FittedBox(
@@ -1294,9 +1427,9 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                       alignment: AlignmentDirectional.centerStart,
                       child: Text(
                         value,
-                        style: const TextStyle(
-                          color: AppColors.textDark,
-                          fontSize: 19,
+                        style: TextStyle(
+                          color: index == 0 ? Colors.white : AppColors.textDark,
+                          fontSize: 22,
                           fontWeight: FontWeight.w800,
                         ),
                       ),

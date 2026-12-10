@@ -47,6 +47,9 @@ class _TenantDialogState extends State<TenantDialog> {
   late final TextEditingController phone = TextEditingController(
     text: widget.room.tenantPhone ?? '',
   );
+  late final TextEditingController alternatePhone = TextEditingController(
+    text: widget.room.tenantAlternatePhone ?? '',
+  );
   late final TextEditingController email = TextEditingController(
     text: widget.room.tenantEmail ?? '',
   );
@@ -103,6 +106,7 @@ class _TenantDialogState extends State<TenantDialog> {
   void dispose() {
     name.dispose();
     phone.dispose();
+    alternatePhone.dispose();
     email.dispose();
     idno.dispose();
     start.dispose();
@@ -186,6 +190,7 @@ class _TenantDialogState extends State<TenantDialog> {
     Navigator.pop(context, {
       'name': name.text.trim(),
       'phone': phone.text.trim(),
+      'alternate_phone': alternatePhone.text.trim(),
       'email': email.text.trim(),
       'id_number': idno.text.trim(),
       'start_date': start.text.trim(),
@@ -259,10 +264,17 @@ class _TenantDialogState extends State<TenantDialog> {
                     _input(name, context.tr('tenantName')),
                   ),
                   _fieldPair(
-                    _input(phone, context.tr('phone')),
-                    _input(email, context.tr('customerEmail')),
+                    _input(phone, context.tr('phone'), phoneNumber: true),
+                    _input(
+                      alternatePhone,
+                      context.tr('alternatePhoneOptional'),
+                      phoneNumber: true,
+                    ),
                   ),
-                  _input(idno, context.tr('customerIdNumber')),
+                  _fieldPair(
+                    _input(email, context.tr('customerEmail')),
+                    _input(idno, context.tr('customerIdNumber')),
+                  ),
                 ],
               ),
             ),
@@ -623,6 +635,7 @@ class _TenantDialogState extends State<TenantDialog> {
     TextEditingController c,
     String label, {
     bool number = false,
+    bool phoneNumber = false,
     int maxLines = 1,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
@@ -631,7 +644,7 @@ class _TenantDialogState extends State<TenantDialog> {
       maxLines: maxLines,
       keyboardType: number
           ? const TextInputType.numberWithOptions(decimal: true)
-          : TextInputType.text,
+          : (phoneNumber ? TextInputType.phone : TextInputType.text),
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),

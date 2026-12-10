@@ -18,6 +18,7 @@ class Room {
   final int? tenantId;
   final String? tenantName;
   final String? tenantPhone;
+  final String? tenantAlternatePhone;
   final String? tenantEmail;
   final String? tenantIdNumber;
   final String? tenantStartDate;
@@ -45,6 +46,7 @@ class Room {
     this.tenantId,
     this.tenantName,
     this.tenantPhone,
+    this.tenantAlternatePhone,
     this.tenantEmail,
     this.tenantIdNumber,
     this.tenantStartDate,
@@ -75,6 +77,7 @@ class Room {
       tenantId: map['tenant_id'] as int?,
       tenantName: map['tenant'] as String?,
       tenantPhone: map['phone'] as String?,
+      tenantAlternatePhone: map['alternate_phone'] as String?,
       tenantEmail: map['email'] as String?,
       tenantIdNumber: map['id_number'] as String?,
       tenantStartDate: map['start_date'] as String?,

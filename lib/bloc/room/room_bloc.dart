@@ -28,6 +28,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     on<RoomUpsertTenant>(_onUpsertTenant);
     on<RoomRecordPayment>(_onRecordPayment);
     on<RoomAddTenantDocuments>(_onAddTenantDocuments);
+    on<RoomDeleteCustomer>(_onDeleteCustomer);
     on<RoomChangeCustomerAssignment>(_onChangeCustomerAssignment);
   }
 
@@ -76,7 +77,12 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     try {
       await _reload(emit);
     } catch (e) {
-      emit(RoomError('Failed to load rooms: $e'));
+      emit(
+        RoomError(
+          'Failed to load rooms: $e',
+          localizationKey: 'officeLoadError',
+        ),
+      );
       _emitLoaded(emit);
     }
   }
@@ -90,7 +96,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       final msg = e.toString().contains('UNIQUE')
           ? 'Room "${event.room.code}" already exists.'
           : 'Failed to add room: $e';
-      emit(RoomError(msg));
+      emit(RoomError(msg, localizationKey: 'officeSaveError'));
       _emitLoaded(emit);
     }
   }
@@ -104,7 +110,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       final msg = e.toString().contains('UNIQUE')
           ? 'Room "${event.room.code}" already exists.'
           : 'Failed to update room: $e';
-      emit(RoomError(msg));
+      emit(RoomError(msg, localizationKey: 'officeSaveError'));
       _emitLoaded(emit);
     }
   }
@@ -119,7 +125,12 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       emit(RoomDeleted());
       await _reload(emit);
     } catch (e) {
-      emit(RoomError('Failed to delete room: $e'));
+      emit(
+        RoomError(
+          'Failed to delete room: $e',
+          localizationKey: 'officeDeleteError',
+        ),
+      );
       _emitLoaded(emit);
     }
   }
@@ -134,7 +145,12 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       emit(RoomCleared());
       await _reload(emit);
     } catch (e) {
-      emit(RoomError('Failed to clear rooms: $e'));
+      emit(
+        RoomError(
+          'Failed to clear rooms: $e',
+          localizationKey: 'officeClearError',
+        ),
+      );
       _emitLoaded(emit);
     }
   }
@@ -152,6 +168,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     'room_notes': room.roomNotes,
     'tenant_name': room.tenantName,
     'tenant_phone': room.tenantPhone,
+    'tenant_alternate_phone': room.tenantAlternatePhone,
     'tenant_email': room.tenantEmail,
     'tenant_id_number': room.tenantIdNumber,
     'tenant_start_date': room.tenantStartDate,
@@ -187,8 +204,31 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       emit(RoomTenantUpserted());
       await _reload(emit);
     } catch (e) {
-      emit(RoomError('Failed to save tenant: $e'));
+      emit(
+        RoomError(
+          'Failed to save tenant: $e',
+          localizationKey: 'customerSaveError',
+        ),
+      );
       _emitLoaded(emit);
+    }
+  }
+
+  Future<void> _onDeleteCustomer(
+    RoomDeleteCustomer event,
+    Emitter<RoomState> emit,
+  ) async {
+    try {
+      await Store.deleteCustomer(event.customer);
+      await _reload(emit);
+    } catch (error) {
+      emit(
+        RoomError(
+          'Could not delete the customer: $error',
+          localizationKey: 'customerDeleteError',
+        ),
+      );
+      await _onLoad(RoomLoad(query: _lastQuery), emit);
     }
   }
 
@@ -226,7 +266,12 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       );
     } catch (error) {
       await LocalFileService.discardOtherDocuments(event.paths);
-      emit(RoomError('Failed to attach customer documents: $error'));
+      emit(
+        RoomError(
+          'Failed to attach customer documents: $error',
+          localizationKey: 'customerFileUploadError',
+        ),
+      );
       _emitLoaded(emit);
       return;
     }
@@ -253,7 +298,12 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       emit(RoomPaymentRecorded());
       await _reload(emit);
     } catch (e) {
-      emit(RoomError('Failed to record payment: $e'));
+      emit(
+        RoomError(
+          'Failed to record payment: $e',
+          localizationKey: 'paymentSaveError',
+        ),
+      );
       _emitLoaded(emit);
     }
   }

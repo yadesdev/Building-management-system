@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../localization/app_localizations.dart';
 import '../utils/constants.dart';
 
 /// A global search bar that can be used anywhere in the app.
@@ -55,7 +56,7 @@ class GlobalSearchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      tooltip: 'Search everywhere',
+      tooltip: context.tr('searchEverywhere'),
       icon: const Icon(Icons.search_rounded),
       onPressed: () => _showSearchDialog(context),
     );
@@ -66,14 +67,15 @@ class GlobalSearchButton extends StatelessWidget {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Search Everywhere'),
+        title: Text(context.tr('searchEverywhere')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Search across rooms, tenants, blocks, and floors.'),
+            Text(context.tr('searchEverywhereDescription')),
             const SizedBox(height: 16),
             GlobalSearchBar(
               controller: controller,
+              hintText: context.tr('searchRooms'),
               onChanged: (value) {
                 // The search is handled by the parent screen via the controller
               },
@@ -83,7 +85,7 @@ class GlobalSearchButton extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
+            child: Text(context.tr('close')),
           ),
         ],
       ),

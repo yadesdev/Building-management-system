@@ -11,26 +11,31 @@ void main() {
   testWidgets('remembered session opens the app without showing login fields', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     SharedPreferences.setMockInitialValues({'remembered_session': true});
-    await Store.open(customPath: inMemoryDatabasePath);
-    await Store.createUser('test-user', 'test-password');
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await Store.db.close();
-    });
+    await tester.runAsync(() async {
+      await Store.open(customPath: inMemoryDatabasePath);
+      await Store.createUser('test-user', 'test-password');
+      addTearDown(Store.db.close);
 
-    await tester.pumpWidget(
-      AppLocalizations(
-        locale: const Locale('en'),
-        onLocaleChanged: (_) {},
-        child: const MaterialApp(home: Gate()),
-      ),
-    );
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+      await tester.pumpWidget(
+        AppLocalizations(
+          locale: const Locale('en'),
+          onLocaleChanged: (_) {},
+          child: const MaterialApp(home: Gate()),
+        ),
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (find.text('Building overview & analytics').evaluate().isEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+      await tester.pump();
+    });
 
     expect(find.text('Building overview & analytics'), findsOneWidget);
     expect(find.text('Username'), findsNothing);

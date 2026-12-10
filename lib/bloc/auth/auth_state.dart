@@ -22,10 +22,11 @@ class AuthAuthenticated extends AuthState {}
 /// Authentication failed with an error message.
 class AuthError extends AuthState {
   final String message;
-  const AuthError(this.message);
+  final String? localizationKey;
+  const AuthError(this.message, {this.localizationKey});
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, localizationKey];
 }
 
 /// Indicates whether the app is configured (has a user account).

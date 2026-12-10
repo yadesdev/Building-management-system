@@ -74,14 +74,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(context.tr('cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.errorColor,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Clear all'),
+            child: Text(context.tr('clearData')),
           ),
         ],
       ),
@@ -259,9 +259,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () {
               context.read<RoomBloc>().add(const RoomSeedSamples());
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Loaded sample rooms if the list was empty.'),
-                ),
+                SnackBar(content: Text(context.tr('sampleRoomsLoaded'))),
               );
             },
           ),
@@ -294,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(() {});
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Building profile saved.')));
+        .showSnackBar(SnackBar(content: Text(context.tr('profileSaved'))));
   }
 
   Widget _buildProfileSection(
@@ -311,47 +309,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeading('Building profile', Icons.business_rounded),
+          _sectionHeading(
+            context.tr('buildingProfile'),
+            Icons.business_rounded,
+          ),
           const SizedBox(height: 5),
-          const Text(
-            'Used on exported reports and documents.',
+          Text(
+            context.tr('profileReportUse'),
             style: TextStyle(fontSize: 13, color: Colors.black54),
           ),
           const SizedBox(height: 14),
-          _profileField(_name, 'Building name', Icons.apartment_rounded),
-          _profileField(_address, 'Address', Icons.location_on_outlined),
+          _profileField(
+            _name,
+            context.tr('buildingName'),
+            Icons.apartment_rounded,
+          ),
+          _profileField(
+            _address,
+            context.tr('address'),
+            Icons.location_on_outlined,
+          ),
           _profilePair(
             pairFields,
-            _profileField(_phone, 'Phone', Icons.phone_outlined),
-            _profileField(_email, 'Email', Icons.email_outlined),
+            _profileField(_phone, context.tr('phone'), Icons.phone_outlined),
+            _profileField(
+              _email,
+              context.tr('customerEmail'),
+              Icons.email_outlined,
+            ),
           ),
           _profilePair(
             pairFields,
             _profileField(
               _taxId,
-              'Tax / registration ID',
+              context.tr('taxRegistrationId'),
               Icons.badge_outlined,
             ),
-            _profileField(_manager, 'Property manager', Icons.person_outline),
+            _profileField(
+              _manager,
+              context.tr('propertyManager'),
+              Icons.person_outline,
+            ),
           ),
           Material(
             type: MaterialType.transparency,
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Building is VAT registered'),
+              title: Text(context.tr('buildingVatRegistered')),
               value: _vatRegistered,
               onChanged: (value) => setState(() => _vatRegistered = value),
             ),
           ),
           if (_vatRegistered)
-            _profileField(_vatRate, 'VAT rate (%)', Icons.percent_rounded),
+            _profileField(
+              _vatRate,
+              context.tr('vatRate'),
+              Icons.percent_rounded,
+            ),
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton.icon(
               onPressed: _saveProfile,
               icon: const Icon(Icons.save_outlined, size: 18),
-              label: const Text('Save profile'),
+              label: Text(context.tr('saveProfile')),
             ),
           ),
         ],
@@ -427,6 +448,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       roomNotes: roomMap['room_notes'] as String?,
       tenantName: roomMap['tenant_name'] as String?,
       tenantPhone: roomMap['tenant_phone'] as String?,
+      tenantAlternatePhone: roomMap['tenant_alternate_phone'] as String?,
       tenantEmail: roomMap['tenant_email'] as String?,
       tenantIdNumber: roomMap['tenant_id_number'] as String?,
       tenantStartDate: roomMap['tenant_start_date'] as String?,
@@ -446,8 +468,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await OfficeBackupService.deleteBackup(backup.id);
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${room.code} restored.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr('officeRestored').replaceAll('{office}', room.code),
+        ),
+      ),
+    );
   }
 
   Widget _buildBackupSection(BuildContext context) {
@@ -461,18 +488,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeading('Deleted office backup', Icons.archive_outlined),
+          _sectionHeading(
+            context.tr('deletedOfficeBackup'),
+            Icons.archive_outlined,
+          ),
           const SizedBox(height: 5),
-          const Text(
-            'Deleted offices are kept locally until restored or permanently removed.',
+          Text(
+            context.tr('deletedOfficeBackupDescription'),
             style: TextStyle(fontSize: 13, color: Colors.black54),
           ),
           const SizedBox(height: 14),
           if (_loadingBackups)
             const LinearProgressIndicator()
           else if (_backups.isEmpty)
-            const Text(
-              'No deleted offices in backup.',
+            Text(
+              context.tr('noOfficeBackups'),
               style: TextStyle(color: Colors.black54),
             )
           else
@@ -509,7 +539,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                             Text(
-                              'Deleted $date',
+                              context
+                                  .tr('deletedOn')
+                                  .replaceAll('{date}', date),
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Colors.black54,
@@ -519,7 +551,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Restore office',
+                        tooltip: context.tr('restoreOffice'),
                         onPressed: () => _restoreBackup(backup),
                         icon: const Icon(
                           Icons.restore_rounded,
@@ -527,7 +559,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Permanently remove backup',
+                        tooltip: context.tr('removeOfficeBackup'),
                         onPressed: () async {
                           await OfficeBackupService.deleteBackup(backup.id);
                           await _load();
@@ -555,13 +587,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderColor),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
               Icon(Icons.apartment_rounded, color: AppColors.primary),
-              SizedBox(width: 10),
+              const SizedBox(width: 10),
               Text(
                 'BMS ET',
                 style: TextStyle(
@@ -572,28 +604,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          SizedBox(height: 18),
+          const SizedBox(height: 18),
           Text(
-            'Building Manager',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            context.tr('buildingManager'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
-            'Version 1.0.0',
-            style: TextStyle(fontSize: 13, color: Colors.black54),
+            context.tr('appVersion').replaceAll('{version}', '1.0.0'),
+            style: const TextStyle(fontSize: 13, color: Colors.black54),
           ),
-          SizedBox(height: 18),
+          const SizedBox(height: 18),
           Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.cloud_off_outlined,
                 size: 17,
                 color: AppColors.successColor,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Text(
-                'Offline workspace',
-                style: TextStyle(fontSize: 13, color: AppColors.successColor),
+                context.tr('offlineWorkspace'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.successColor,
+                ),
               ),
             ],
           ),

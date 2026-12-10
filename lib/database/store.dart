@@ -15,7 +15,7 @@ import '../utils/date_helpers.dart';
 /// Uses SQLite via FFI for desktop (Windows / Linux / macOS) support.
 class Store {
   static late Database db;
-  static const int _dbVersion = 5;
+  static const int _dbVersion = 6;
 
   /// Open (or create) the local SQLite database and initialize schema.
   /// Provide [customPath] (e.g. `inMemoryDatabasePath`) for isolated tests.
@@ -58,7 +58,7 @@ class Store {
       'CREATE TABLE rooms(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, block TEXT, floor TEXT, area REAL, rent REAL, vat_registered INTEGER DEFAULT 0, vat_rate REAL DEFAULT 15, status TEXT DEFAULT "Vacant", image_path TEXT, notes TEXT)',
     );
     await d.execute(
-      'CREATE TABLE tenants(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER UNIQUE, name TEXT, phone TEXT, email TEXT, id_number TEXT, start_date TEXT, end_date TEXT, duration_months INTEGER DEFAULT 3, next_payment_date TEXT, last_paid_date TEXT, agreement_path TEXT, identity_path TEXT, notes TEXT, other_document_paths TEXT)',
+      'CREATE TABLE tenants(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER UNIQUE, name TEXT, phone TEXT, alternate_phone TEXT, email TEXT, id_number TEXT, start_date TEXT, end_date TEXT, duration_months INTEGER DEFAULT 3, next_payment_date TEXT, last_paid_date TEXT, agreement_path TEXT, identity_path TEXT, notes TEXT, other_document_paths TEXT)',
     );
     await d.execute(
       'CREATE TABLE payments(id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER, tenant_name TEXT, amount REAL, paid_date TEXT, period_months INTEGER DEFAULT 1, notes TEXT, is_paid INTEGER NOT NULL DEFAULT 1, due_date TEXT, tenant_id INTEGER)',
@@ -99,6 +99,9 @@ class Store {
     }
     if (oldVersion < 5) {
       await _addColumnIfMissing(d, 'tenants', 'other_document_paths TEXT');
+    }
+    if (oldVersion < 6) {
+      await _addColumnIfMissing(d, 'tenants', 'alternate_phone TEXT');
     }
   }
 
@@ -161,7 +164,7 @@ class Store {
       '''SELECT r.id, r.code, r.block, r.floor, r.area, r.rent,
                 r.vat_registered, r.vat_rate, r.status,
                 r.image_path, r.notes AS room_notes,
-                t.id AS tenant_id, t.name tenant, t.phone, t.email, t.id_number,
+                t.id AS tenant_id, t.name tenant, t.phone, t.alternate_phone, t.email, t.id_number,
                 t.start_date, t.end_date, t.duration_months,
                 t.next_payment_date, t.last_paid_date,
                 t.agreement_path, t.identity_path, t.other_document_paths, t.notes
@@ -179,11 +182,40 @@ class Store {
 
   static Future<List<Room>> unassignedCustomers() async {
     final rows = await db.rawQuery(
-      'SELECT id AS tenant_id, name AS tenant, phone, email, id_number, '
+      'SELECT id AS tenant_id, name AS tenant, phone, alternate_phone, email, id_number, '
       'identity_path, other_document_paths, notes FROM tenants '
       "WHERE room_id IS NULL AND trim(COALESCE(name, '')) != '' ORDER BY name",
     );
     return rows.map(Room.fromMap).toList();
+  }
+
+  static Future<void> deleteCustomer(Room customer) async {
+    await db.transaction((txn) async {
+      final tenantId = customer.tenantId;
+      if (tenantId == null) {
+        throw StateError('The customer record is missing an ID.');
+      }
+      final tenant = (await txn.query(
+        'tenants',
+        where: 'id = ?',
+        whereArgs: [tenantId],
+      )).firstOrNull;
+      if (tenant == null ||
+          tenant['room_id'] != customer.id ||
+          tenant['start_date'] != customer.tenantStartDate ||
+          tenant['end_date'] != customer.tenantEndDate) {
+        throw StateError('The customer record changed. Refresh and try again.');
+      }
+      await txn.delete('tenants', where: 'id = ?', whereArgs: [tenantId]);
+      if (customer.id != null) {
+        await txn.update(
+          'rooms',
+          {'status': 'Vacant'},
+          where: 'id = ?',
+          whereArgs: [customer.id],
+        );
+      }
+    });
   }
 
   static Future<void> changeCustomerAssignment({
@@ -261,6 +293,8 @@ class Store {
           if (targetRoomId != null) ...{
             'name': data['name'],
             'phone': data['phone'],
+            if (data.containsKey('alternate_phone'))
+              'alternate_phone': data['alternate_phone'],
             'email': data['email'],
             'id_number': data['id_number'],
             'identity_path': data['identity_path'],
@@ -419,6 +453,7 @@ class Store {
         'room_id': id,
         'name': room.tenantName,
         'phone': room.tenantPhone,
+        'alternate_phone': room.tenantAlternatePhone,
         'email': room.tenantEmail,
         'id_number': room.tenantIdNumber,
         'start_date': room.tenantStartDate,

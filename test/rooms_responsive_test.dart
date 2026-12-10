@@ -26,6 +26,9 @@ void main() {
       final today = DateHelpers.today();
       final paidDate = DateHelpers.formatDate(today);
       final nextDue = DateHelpers.formatDate(DateHelpers.addMonths(today, 1));
+      final overdueDate = DateHelpers.formatDate(
+        today.subtract(const Duration(days: 1)),
+      );
       final room = Room(
         id: 1,
         code: 'A-101',
@@ -36,7 +39,7 @@ void main() {
         vatRegistered: true,
         tenantName: 'Test Tenant',
         tenantEndDate: '2027-01-15',
-        nextPaymentDate: covered ? nextDue : '2026-12-10',
+        nextPaymentDate: covered ? nextDue : overdueDate,
         lastPaidDate: covered ? paidDate : null,
       );
 
@@ -72,26 +75,56 @@ void main() {
       expect(find.text('Test Tenant'), findsOneWidget);
       expect(find.textContaining('VAT'), findsWidgets);
       expect(find.textContaining('1800.00'), findsOneWidget);
-      expect(find.text('Paid'), covered ? findsNothing : findsOneWidget);
-      expect(find.text('Not paid'), covered ? findsNothing : findsOneWidget);
+      expect(
+        find.text('Paid · 1 month'),
+        covered ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Overdue'), covered ? findsNothing : findsOneWidget);
       expect(
         find.text('Rent paid until $nextDue'),
         covered ? findsOneWidget : findsNothing,
       );
-      expect(find.byTooltip('Payment history'), findsOneWidget);
-      if (covered) {
-        final history = find.byTooltip('Payment history');
-        await tester.ensureVisible(history);
+      final paymentMenu = find.byTooltip('Payment');
+      expect(paymentMenu, findsOneWidget);
+      if (size.width == 680) {
+        final search = find.byType(TextField);
+        final searchPosition = tester.getTopLeft(search);
+        final scrollView = find.byType(SingleChildScrollView);
+        final officePosition = tester.getTopLeft(find.text('A-101'));
+        await tester.drag(scrollView, const Offset(0, -180));
         await tester.pumpAndSettle();
-        await tester.tap(history);
+        expect(
+          tester.getTopLeft(find.text('A-101')).dy,
+          lessThan(officePosition.dy),
+        );
+        expect(tester.getTopLeft(search), searchPosition);
+      }
+      if (covered) {
+        await tester.ensureVisible(paymentMenu);
+        await tester.pumpAndSettle();
+        await tester.tap(paymentMenu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Payment history'));
         await tester.pumpAndSettle();
         expect(find.text('Payment history (0)').hitTestable(), findsOneWidget);
       }
       if (size.width == 1280) {
+        await tester.tap(paymentMenu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Paid · 3 months'));
+        await tester.pumpAndSettle();
+        expect(find.text('3 months · 36000.00'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        await tester.tap(paymentMenu);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Not paid'));
         await tester.pumpAndSettle();
         expect(find.text('A-101 · Not paid'), findsOneWidget);
-        expect(find.text('Rent due · 2026-12-10'), findsOneWidget);
+        expect(
+          find.text('Rent due · $overdueDate').hitTestable(),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         await tester.tap(

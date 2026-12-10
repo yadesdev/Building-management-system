@@ -1,4 +1,5 @@
 import 'package:bloc/bloc.dart';
+
 import '../../database/store.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
@@ -21,7 +22,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final configured = await Store.hasUser();
       emit(AuthConfigStatus(configured));
     } catch (e) {
-      emit(AuthError('Failed to check configuration: $e'));
+      emit(
+        AuthError(
+          'Failed to check configuration: $e',
+          localizationKey: 'authConfigError',
+        ),
+      );
     }
   }
 
@@ -34,31 +40,35 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       await Store.createUser(event.username, event.password);
       emit(AuthCreated());
     } catch (e) {
-      emit(AuthError('Could not save account. Try a different username.'));
+      emit(
+        AuthError(
+          'Could not save account. Try a different username.',
+          localizationKey: 'authAccountSaveError',
+        ),
+      );
     }
   }
 
-  Future<void> _onSignIn(
-    AuthSignIn event,
-    Emitter<AuthState> emit,
-  ) async {
+  Future<void> _onSignIn(AuthSignIn event, Emitter<AuthState> emit) async {
     emit(AuthLoading());
     try {
       final ok = await Store.login(event.username, event.password);
       if (ok) {
         emit(AuthAuthenticated());
       } else {
-        emit(AuthError('That username or password is incorrect.'));
+        emit(
+          AuthError(
+            'That username or password is incorrect.',
+            localizationKey: 'authInvalidCredentials',
+          ),
+        );
       }
     } catch (e) {
-      emit(AuthError('Sign in failed: $e'));
+      emit(AuthError('Sign in failed: $e', localizationKey: 'signInError'));
     }
   }
 
-  Future<void> _onSignOut(
-    AuthSignOut event,
-    Emitter<AuthState> emit,
-  ) async {
+  Future<void> _onSignOut(AuthSignOut event, Emitter<AuthState> emit) async {
     emit(AuthUnauthenticated());
   }
 }

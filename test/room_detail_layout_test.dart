@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   for (final (size, occupied) in [
     (const Size(320, 640), false),
+    (const Size(390, 700), true),
     (const Size(1280, 800), true),
   ]) {
     testWidgets('office details reflow at ${size.width} pixels', (
@@ -86,7 +87,7 @@ void main() {
       await selectTab('Customer');
       expect(find.text('Tenant & Lease'), findsOneWidget);
       expect(
-        find.text(occupied ? 'Test Tenant' : 'Assign tenant'),
+        find.text(occupied ? 'Test Tenant' : 'Assign Tenant'),
         findsOneWidget,
       );
 
@@ -97,7 +98,7 @@ void main() {
       );
       if (occupied) {
         expect(find.text('Test Tenant'), findsOneWidget);
-        expect(find.text('Paid · 12000.00 · 1 month(s)'), findsOneWidget);
+        expect(find.text('Paid · 12000.00 · 1 month'), findsOneWidget);
       }
 
       await selectTab('Files');

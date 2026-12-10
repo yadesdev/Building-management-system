@@ -50,15 +50,15 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       width: 520,
       builder: (sheetCtx) => RightSideSheetLayout(
-        title: 'Building Alerts (${alerts.length})',
-        subtitle: 'Rental agreement expirations and overdue rent payments.',
+        title: '${context.tr('buildingAlerts')} (${alerts.length})',
+        subtitle: context.tr('agreementAndOverdue'),
         icon: Icons.notifications_active_rounded,
         body: alerts.isEmpty
-            ? const Center(
+            ? Center(
                 child: Padding(
-                  padding: EdgeInsets.all(32),
+                  padding: const EdgeInsets.all(32),
                   child: Text(
-                    'No expired agreements or overdue rent payments right now.',
+                    context.tr('everythingUpToDate'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.black54),
                   ),
@@ -124,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               );
                             }
                           },
-                          child: const Text('Inspect'),
+                          child: Text(context.tr('viewOffice')),
                         ),
                       ],
                     ),
@@ -227,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: compact
                           ? emblem
                           : IconButton(
-                              tooltip: 'Expand sidebar',
+                              tooltip: context.tr('expandSidebar'),
                               onPressed: () =>
                                   setState(() => _sidebarCollapsed = false),
                               icon: emblem,
@@ -249,7 +249,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Collapse sidebar',
+                          tooltip: context.tr('collapseSidebar'),
                           onPressed: () =>
                               setState(() => _sidebarCollapsed = true),
                           icon: const Icon(
@@ -387,7 +387,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final alerts = state is RoomLoaded
             ? buildRoomAlerts(
                 state.rooms,
-                locale: context.l10n.locale.languageCode,
+                locale: context.appLocale.languageCode,
               )
             : const <RoomAlert>[];
         final searchLabel = context.tr('searchOffices');
@@ -438,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       icon: const Icon(Icons.search_rounded),
                     ),
                   IconButton(
-                    tooltip: 'Agreement & payment alerts',
+                    tooltip: context.tr('agreementAndOverdue'),
                     onPressed: () => _showNotificationsDialog(context, alerts),
                     icon: Badge(
                       isLabelVisible: alerts.isNotEmpty,
@@ -457,7 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: VerticalDivider(color: AppColors.borderColor),
                     ),
                   IconButton(
-                    tooltip: 'Sign out',
+                    tooltip: context.tr('signOut'),
                     onPressed: () =>
                         context.read<AuthBloc>().add(AuthSignOut()),
                     icon: const Icon(Icons.logout_rounded),

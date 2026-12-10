@@ -36,24 +36,48 @@ void main() {
     final save = find.widgetWithText(FilledButton, 'Save office');
     await tester.tap(save);
     await tester.pumpAndSettle();
-    expect(
-      find.text('Enter a valid office name, positive area, and monthly rent.'),
-      findsOneWidget,
-    );
+    expect(find.text('Enter an office name or number.'), findsOneWidget);
     expect(savedOffice, isNull);
 
     final fields = find.byType(TextField);
+    final area = fields.at(3);
+    final rent = fields.at(4);
     await tester.enterText(fields.at(0), 'B-101');
-    await tester.enterText(fields.at(3), '24.5');
-    await tester.ensureVisible(fields.at(4));
-    await tester.enterText(fields.at(4), '5000');
+    await tester.ensureVisible(area);
+    await tester.enterText(area, '24abc');
+    expect(tester.widget<TextField>(area).controller!.text, isEmpty);
+    await tester.enterText(area, '0');
+    await tester.pump();
+    expect(find.text('Enter an area greater than zero.'), findsOneWidget);
+    await tester.enterText(area, '24.5');
+
+    await tester.ensureVisible(rent);
+    await tester.enterText(rent, '5000.50');
+    final vatSwitch = find.byType(SwitchListTile);
+    await tester.ensureVisible(vatSwitch);
+    await tester.tap(vatSwitch);
     await tester.pumpAndSettle();
+
+    final vat = fields.at(5);
+    await tester.ensureVisible(vat);
+    await tester.enterText(vat, 'abc');
+    expect(tester.widget<TextField>(vat).controller!.text, '15');
+    await tester.enterText(vat, '.');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a VAT rate of zero or more.'), findsOneWidget);
+    expect(savedOffice, isNull);
+
+    await tester.ensureVisible(vat);
+    await tester.enterText(vat, '15.5');
     await tester.tap(save);
     await tester.pumpAndSettle();
 
     expect(savedOffice, containsPair('code', 'B-101'));
     expect(savedOffice, containsPair('area', 24.5));
-    expect(savedOffice, containsPair('rent', 5000.0));
+    expect(savedOffice, containsPair('rent', 5000.50));
+    expect(savedOffice, containsPair('vat_registered', true));
+    expect(savedOffice, containsPair('vat_rate', 15.5));
     expect(tester.takeException(), isNull);
   });
 }

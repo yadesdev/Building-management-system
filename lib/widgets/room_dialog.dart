@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/room.dart';
@@ -52,14 +53,10 @@ class _RoomDialogState extends State<RoomDialog> {
     text: widget.existingRoom?.floor ?? 'Floor 1',
   );
   late final TextEditingController area = TextEditingController(
-    text: widget.existingRoom != null
-        ? widget.existingRoom!.area.toStringAsFixed(0)
-        : '',
+    text: widget.existingRoom?.area.toString() ?? '',
   );
   late final TextEditingController rent = TextEditingController(
-    text: widget.existingRoom != null
-        ? widget.existingRoom!.rent.toStringAsFixed(0)
-        : '',
+    text: widget.existingRoom?.rent.toString() ?? '',
   );
   late final TextEditingController roomNotes = TextEditingController(
     text: widget.existingRoom?.roomNotes ?? '',
@@ -67,7 +64,11 @@ class _RoomDialogState extends State<RoomDialog> {
 
   String? imagePath;
   String? photoError;
-  bool showValidation = false;
+  final _formKey = GlobalKey<FormState>();
+  static final _decimalPattern = RegExp(r'^\d*(?:\.\d*)?$');
+  static final _decimalInput = TextInputFormatter.withFunction(
+    (previous, next) => _decimalPattern.hasMatch(next.text) ? next : previous,
+  );
   late bool vatRegistered;
   late TextEditingController vatRate;
 
@@ -77,7 +78,7 @@ class _RoomDialogState extends State<RoomDialog> {
     imagePath = widget.existingRoom?.imagePath;
     vatRegistered = widget.existingRoom?.vatRegistered ?? false;
     vatRate = TextEditingController(
-      text: (widget.existingRoom?.vatRate ?? 15).toStringAsFixed(0),
+      text: widget.existingRoom?.vatRate.toString() ?? '15',
     );
   }
 
@@ -105,37 +106,41 @@ class _RoomDialogState extends State<RoomDialog> {
           photoError = null;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => photoError = 'Could not attach photo: $e');
+        setState(() => photoError = context.tr('photoUploadError'));
       }
     }
   }
 
   void _submit() {
-    final parsedArea = double.tryParse(area.text.trim());
-    final parsedRent = double.tryParse(rent.text.trim());
-    if (code.text.trim().isEmpty ||
-        parsedArea == null ||
-        !parsedArea.isFinite ||
-        parsedArea <= 0 ||
-        parsedRent == null ||
-        !parsedRent.isFinite ||
-        parsedRent < 0) {
-      setState(() => showValidation = true);
+    final invalidFields = _formKey.currentState!.validateGranularly();
+    if (invalidFields.isNotEmpty) {
+      final firstInvalid = invalidFields.first;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (firstInvalid.mounted) {
+          Scrollable.ensureVisible(
+            firstInvalid.context,
+            alignment: 0.2,
+            duration: const Duration(milliseconds: 180),
+          );
+        }
+      });
       return;
     }
     Navigator.pop(context, {
       'code': code.text.trim(),
       'block': block.text.trim().isEmpty ? 'Block A' : block.text.trim(),
       'floor': floor.text.trim().isEmpty ? 'Floor 1' : floor.text.trim(),
-      'area': parsedArea,
-      'rent': parsedRent,
+      'area': double.parse(area.text.trim()),
+      'rent': double.parse(rent.text.trim()),
       'status': widget.existingRoom?.status ?? 'Vacant',
       'image_path': imagePath,
       'room_notes': roomNotes.text.trim(),
       'vat_registered': vatRegistered,
-      'vat_rate': double.tryParse(vatRate.text.trim()) ?? 15,
+      'vat_rate': vatRegistered
+          ? double.parse(vatRate.text.trim())
+          : widget.existingRoom?.vatRate ?? 15.0,
     });
   }
 
@@ -157,175 +162,221 @@ class _RoomDialogState extends State<RoomDialog> {
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 420;
           return SingleChildScrollView(
-            padding: EdgeInsets.all(compact ? 12 : 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _section(
-                  title: context.tr('office'),
-                  icon: Icons.apartment_outlined,
-                  children: [
-                    _input(code, context.tr('roomNumber'), required: true),
-                    const SizedBox(height: 12),
-                    if (compact) ...[
-                      _input(block, context.tr('block')),
+            padding: EdgeInsets.fromLTRB(
+              compact ? 12 : 20,
+              16,
+              compact ? 12 : 20,
+              20,
+            ),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [
+                  _section(
+                    title: context.tr('officeDetails'),
+                    icon: Icons.apartment_outlined,
+                    children: [
+                      _input(
+                        code,
+                        context.tr('roomNumber'),
+                        required: true,
+                        icon: Icons.meeting_room_outlined,
+                        validator: (value) => value?.trim().isNotEmpty == true
+                            ? null
+                            : context.tr('officeNameRequired'),
+                      ),
                       const SizedBox(height: 12),
-                      _input(floor, context.tr('floor')),
-                    ] else
-                      Row(
-                        children: [
-                          Expanded(child: _input(block, context.tr('block'))),
-                          const SizedBox(width: 12),
-                          Expanded(child: _input(floor, context.tr('floor'))),
-                        ],
-                      ),
-                    const SizedBox(height: 12),
-                    _input(
-                      area,
-                      context.tr('area'),
-                      number: true,
-                      required: true,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _section(
-                  title: context.tr('payment'),
-                  icon: Icons.payments_outlined,
-                  children: [
-                    _input(
-                      rent,
-                      context.tr('monthlyRent'),
-                      number: true,
-                      required: true,
-                    ),
-                    const SizedBox(height: 8),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('VAT registered'),
-                        subtitle: const Text(
-                          'Include VAT in the rent calculation',
+                      if (compact) ...[
+                        _input(block, context.tr('block')),
+                        const SizedBox(height: 12),
+                        _input(floor, context.tr('floor')),
+                      ] else
+                        Row(
+                          children: [
+                            Expanded(child: _input(block, context.tr('block'))),
+                            const SizedBox(width: 12),
+                            Expanded(child: _input(floor, context.tr('floor'))),
+                          ],
                         ),
-                        value: vatRegistered,
-                        onChanged: (value) =>
-                            setState(() => vatRegistered = value),
+                      const SizedBox(height: 12),
+                      _input(
+                        area,
+                        context.tr('area'),
+                        number: true,
+                        required: true,
+                        validator: (value) => _validateNumber(
+                          value,
+                          'officeAreaInvalid',
+                          positive: true,
+                        ),
                       ),
-                    ),
-                    if (vatRegistered) ...[
-                      const SizedBox(height: 8),
-                      _input(vatRate, 'VAT rate (%)', number: true),
                     ],
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _section(
-                  title: context.tr('roomPhoto'),
-                  icon: Icons.photo_outlined,
-                  children: [
-                    if (hasImage) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.file(
-                          File(imagePath!),
-                          height: 150,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox(
-                            height: 96,
-                            child: Center(
-                              child: Icon(Icons.broken_image_outlined),
+                  ),
+                  _section(
+                    title: context.tr('payment'),
+                    icon: Icons.payments_outlined,
+                    children: [
+                      _input(
+                        rent,
+                        context.tr('monthlyRent'),
+                        number: true,
+                        required: true,
+                        icon: Icons.payments_outlined,
+                        validator: (value) =>
+                            _validateNumber(value, 'officeRentInvalid'),
+                      ),
+                      const SizedBox(height: 12),
+                      Material(
+                        color: AppColors.lightSurface,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SwitchListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 2,
+                              ),
+                              title: Text(context.tr('vatRegistered')),
+                              subtitle: Text(context.tr('includeVatInRent')),
+                              value: vatRegistered,
+                              onChanged: (value) =>
+                                  setState(() => vatRegistered = value),
                             ),
-                          ),
+                            if (vatRegistered)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  12,
+                                  12,
+                                ),
+                                child: _input(
+                                  vatRate,
+                                  context.tr('vatRate'),
+                                  number: true,
+                                  required: true,
+                                  validator: (value) => _validateNumber(
+                                    value,
+                                    'officeVatInvalid',
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 10),
                     ],
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _pickImage,
-                            icon: const Icon(
-                              Icons.add_photo_alternate_outlined,
-                              size: 18,
-                            ),
-                            label: Text(
-                              hasAttachment
-                                  ? p.basename(imagePath!)
-                                  : context.tr('attachPhoto'),
-                              overflow: TextOverflow.ellipsis,
+                  ),
+                  _section(
+                    title: context.tr('roomPhoto'),
+                    icon: Icons.photo_outlined,
+                    children: [
+                      if (hasImage) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.file(
+                            File(imagePath!),
+                            height: 150,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox(
+                              height: 96,
+                              child: Center(
+                                child: Icon(Icons.broken_image_outlined),
+                              ),
                             ),
                           ),
                         ),
-                        if (hasAttachment) ...[
-                          IconButton(
-                            tooltip: context.tr('previewPhoto'),
-                            onPressed: () => DocumentViewerDialog.show(
-                              context,
-                              title: context.tr('roomPhoto'),
-                              filePath: imagePath!,
-                            ),
-                            icon: const Icon(Icons.visibility_outlined),
-                          ),
-                          IconButton(
-                            tooltip: context.tr('removePhoto'),
-                            onPressed: () => setState(() {
-                              imagePath = null;
-                              photoError = null;
-                            }),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
+                        const SizedBox(height: 10),
                       ],
-                    ),
-                    if (photoError != null)
-                      Text(
-                        photoError!,
-                        style: const TextStyle(color: AppColors.errorColor),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _input(roomNotes, context.tr('roomNotes'), maxLines: 3),
-              ],
+                      if (hasAttachment)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _pickImage,
+                                icon: const Icon(
+                                  Icons.add_photo_alternate_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  p.basename(imagePath!),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: context.tr('previewPhoto'),
+                              onPressed: () => DocumentViewerDialog.show(
+                                context,
+                                title: context.tr('roomPhoto'),
+                                filePath: imagePath!,
+                              ),
+                              icon: const Icon(Icons.visibility_outlined),
+                            ),
+                            IconButton(
+                              tooltip: context.tr('removePhoto'),
+                              onPressed: () => setState(() {
+                                imagePath = null;
+                                photoError = null;
+                              }),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        )
+                      else
+                        OutlinedButton.icon(
+                          onPressed: _pickImage,
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: AppColors.lightSurface,
+                            foregroundColor: AppColors.primary,
+                            minimumSize: const Size.fromHeight(68),
+                            side: const BorderSide(color: Color(0xffcddbd5)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(Icons.add_photo_alternate_outlined),
+                          label: Text(context.tr('attachPhoto')),
+                        ),
+                      if (photoError != null)
+                        Text(
+                          photoError!,
+                          style: const TextStyle(color: AppColors.errorColor),
+                        ),
+                    ],
+                  ),
+                  _section(
+                    title: context.tr('leaseNotes'),
+                    icon: Icons.notes_rounded,
+                    children: [
+                      _input(roomNotes, context.tr('roomNotes'), maxLines: 3),
+                    ],
+                  ),
+                ],
+              ),
             ),
           );
         },
       ),
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      footer: OverflowBar(
+        alignment: MainAxisAlignment.end,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: 8,
+        overflowSpacing: 4,
         children: [
-          if (showValidation)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  context.tr('validOfficeRequired'),
-                  style: const TextStyle(color: Color(0xffb91c1c)),
-                ),
-              ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.tr('cancel')),
+          ),
+          FilledButton.icon(
+            onPressed: _submit,
+            icon: const Icon(Icons.check_rounded, size: 18),
+            label: Text(
+              isEdit ? context.tr('updateRoom') : context.tr('saveSpace'),
             ),
-          OverflowBar(
-            alignment: MainAxisAlignment.end,
-            overflowAlignment: OverflowBarAlignment.end,
-            spacing: 8,
-            overflowSpacing: 4,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(context.tr('cancel')),
-              ),
-              FilledButton.icon(
-                onPressed: _submit,
-                icon: const Icon(Icons.check_rounded, size: 18),
-                label: Text(
-                  isEdit ? context.tr('updateRoom') : context.tr('saveSpace'),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -337,10 +388,10 @@ class _RoomDialogState extends State<RoomDialog> {
     required IconData icon,
     required List<Widget> children,
   }) => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       border: Border.all(color: AppColors.borderColor),
     ),
     child: Column(
@@ -351,7 +402,7 @@ class _RoomDialogState extends State<RoomDialog> {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: const Color(0xffe8f4ef),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(7),
@@ -365,16 +416,32 @@ class _RoomDialogState extends State<RoomDialog> {
                 style: const TextStyle(
                   color: AppColors.textDark,
                   fontWeight: FontWeight.w700,
+                  fontSize: 15,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         ...children,
       ],
     ),
   );
+
+  String? _validateNumber(
+    String? value,
+    String errorKey, {
+    bool positive = false,
+  }) {
+    final number = double.tryParse(value?.trim() ?? '');
+    if (number == null ||
+        !number.isFinite ||
+        number < 0 ||
+        (positive && number == 0)) {
+      return context.tr(errorKey);
+    }
+    return null;
+  }
 
   Widget _input(
     TextEditingController controller,
@@ -382,8 +449,13 @@ class _RoomDialogState extends State<RoomDialog> {
     bool number = false,
     bool required = false,
     int maxLines = 1,
-  }) => TextField(
+    IconData? icon,
+    FormFieldValidator<String>? validator,
+  }) => TextFormField(
     controller: controller,
+    validator: validator,
+    autovalidateMode: AutovalidateMode.onUserInteraction,
+    inputFormatters: number ? [_decimalInput] : null,
     maxLines: maxLines,
     textInputAction: maxLines == 1
         ? TextInputAction.next
@@ -395,16 +467,20 @@ class _RoomDialogState extends State<RoomDialog> {
         : TextInputType.multiline,
     decoration: InputDecoration(
       labelText: required ? '$label *' : label,
+      errorMaxLines: 2,
       alignLabelWithHint: maxLines > 1,
+      prefixIcon: icon == null ? null : Icon(icon, size: 18),
+      prefixIconColor: AppColors.primary,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+      fillColor: const Color(0xfff9fbfa),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: Color(0xffcddbd5)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
       isDense: true,

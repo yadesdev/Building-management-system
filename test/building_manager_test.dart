@@ -419,10 +419,10 @@ void main() {
         );
 
         // Tap Add space -> right-side slide form
-        await tester.tap(find.text('Add space'));
+        await tester.tap(find.text('Add office'));
         await tester.pumpAndSettle();
         expect(find.byType(RoomDialog), findsOneWidget);
-        expect(find.text('Add Rental Space'), findsOneWidget);
+        expect(find.text('Add Rental Office'), findsOneWidget);
 
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
@@ -432,10 +432,14 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(RoomDetailDialog), findsOneWidget);
-        expect(find.text('Room 205'), findsOneWidget);
-        expect(find.text('Print / PDF'), findsOneWidget);
+        expect(find.text('Office 205'), findsOneWidget);
+        expect(find.text('Report / PDF'), findsWidgets);
+        await tester.tap(find.widgetWithText(Tab, 'Payments'));
+        await tester.pumpAndSettle();
         expect(find.text('3-Mo Report / PDF'), findsOneWidget);
-        expect(find.text('Documents & Images (Offline)'), findsOneWidget);
+        await tester.tap(find.widgetWithText(Tab, 'Files'));
+        await tester.pumpAndSettle();
+        expect(find.text('Files & Images (Offline)'), findsOneWidget);
       },
     );
 

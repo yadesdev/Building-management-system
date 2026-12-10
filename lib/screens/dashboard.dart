@@ -72,7 +72,9 @@ List<RoomAlert> buildRoomAlerts(
       );
     } else if (r.isAgreementExpiringSoon(withinDays: 30, now: now) &&
         daysLeft != null) {
-      final whenText = daysLeft == 0 ? 'today' : 'in $daysLeft days';
+      final whenText = amharic
+          ? (daysLeft == 0 ? 'ዛሬ' : 'ከ$daysLeft ቀን በኋላ')
+          : (daysLeft == 0 ? 'today' : 'in $daysLeft days');
       alerts.add(
         RoomAlert(
           room: r,
@@ -193,7 +195,10 @@ class DashboardScreen extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Recorded payment for Room ${room.code}. Next due: ${DateHelpers.formatDate(nextDue)}.',
+          context
+              .tr('dashboardPaymentSaved')
+              .replaceAll('{office}', room.code)
+              .replaceAll('{date}', DateHelpers.formatDate(nextDue)),
         ),
       ),
     );
@@ -208,7 +213,7 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final alerts = buildRoomAlerts(
       rooms,
-      locale: context.l10n.locale.languageCode,
+      locale: context.appLocale.languageCode,
     );
     final occupancyPct = rooms.isEmpty ? 0.0 : (occupied / rooms.length) * 100;
 
@@ -264,26 +269,38 @@ class DashboardScreen extends StatelessWidget {
             MetricCard(
               label: context.tr('totalRooms'),
               value: '${rooms.length}',
-              subtitle: '$occupied rented · $vacant vacant',
+              subtitle: context
+                  .tr('dashboardRentCounts')
+                  .replaceAll('{occupied}', '$occupied')
+                  .replaceAll('{vacant}', '$vacant'),
               icon: Icons.meeting_room_rounded,
             ),
             MetricCard(
               label: context.tr('roomsRented'),
               value: '$occupied',
-              subtitle: '${occupancyPct.toStringAsFixed(0)}% occupancy rate',
+              subtitle: context
+                  .tr('occupancyRate')
+                  .replaceAll('{count}', occupancyPct.toStringAsFixed(0)),
               icon: Icons.key_rounded,
               accentColor: AppColors.successColor,
             ),
             MetricCard(
               label: context.tr('monthlyPrice'),
               value: monthlyRent.toStringAsFixed(0),
-              subtitle: 'Potential: ${potentialMonthlyRent.toStringAsFixed(0)}',
+              subtitle: context
+                  .tr('potentialRent')
+                  .replaceAll(
+                    '{amount}',
+                    potentialMonthlyRent.toStringAsFixed(0),
+                  ),
               icon: Icons.payments_rounded,
             ),
             MetricCard(
               label: context.tr('contractValue'),
               value: totalContractValue.toStringAsFixed(0),
-              subtitle: 'Collected: ${totalCollected.toStringAsFixed(0)}',
+              subtitle: context
+                  .tr('collectedRent')
+                  .replaceAll('{amount}', totalCollected.toStringAsFixed(0)),
               icon: Icons.account_balance_wallet_rounded,
             ),
             MetricCard(
@@ -348,15 +365,15 @@ class DashboardScreen extends StatelessWidget {
           children: [
             const Icon(Icons.info_outline, color: AppColors.primary),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Text(
-                'Your building has no rooms yet. Click "Add space" to create your first room and track rental agreements.',
+                context.tr('noBuildingRooms'),
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
             ),
             FilledButton.tonal(
               onPressed: () => _addRoom(context),
-              child: const Text('Add first room'),
+              child: Text(context.tr('addFirstRoom')),
             ),
           ],
         ),
@@ -371,13 +388,16 @@ class DashboardScreen extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: const Color(0xffb7dfd0)),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.check_circle_rounded, color: AppColors.successColor),
+            const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.successColor,
+            ),
             SizedBox(width: 12),
             Expanded(
               child: Text(
-                'All active rental agreements and rent payments are currently up to date.',
+                context.tr('everythingUpToDate'),
                 style: TextStyle(
                   color: AppColors.successColor,
                   fontWeight: FontWeight.w600,
@@ -407,7 +427,7 @@ class DashboardScreen extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                'Notifier Alerts (${alerts.length})',
+                '${context.tr('notifierAlerts')} (${alerts.length})',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -415,8 +435,8 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              const Text(
-                'Agreement expirations & overdue rent',
+              Text(
+                context.tr('agreementAndOverdue'),
                 style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
             ],
@@ -466,13 +486,13 @@ class DashboardScreen extends StatelessWidget {
                     const SizedBox(width: 8),
                     FilledButton.tonal(
                       onPressed: () => _markPaymentPaid(context, alert.room),
-                      child: const Text('Mark Paid'),
+                      child: Text(context.tr('markPaid')),
                     ),
                   ],
                   const SizedBox(width: 8),
                   OutlinedButton(
                     onPressed: () => _openDetail(context, alert.room),
-                    child: const Text('View Room'),
+                    child: Text(context.tr('viewRoom')),
                   ),
                 ],
               ),
@@ -484,7 +504,7 @@ class DashboardScreen extends StatelessWidget {
   }
 
   // ignore: unused_element
-  Widget _buildAnalyticsSection() {
+  Widget _buildAnalyticsSection(BuildContext context) {
     final total = rooms.length;
     final expiredOrOverdue = rooms
         .where(
@@ -517,7 +537,7 @@ class DashboardScreen extends StatelessWidget {
     // Group rooms by floor for general building breakdown
     final Map<String, List<Room>> byFloor = {};
     for (final r in rooms) {
-      final key = r.floor.isEmpty ? 'Unspecified' : r.floor;
+      final key = r.floor.isEmpty ? context.tr('unspecified') : r.floor;
       byFloor.putIfAbsent(key, () => []).add(r);
     }
 
@@ -525,10 +545,10 @@ class DashboardScreen extends StatelessWidget {
       builder: (context, constraints) {
         final wide = constraints.maxWidth > 760;
         final left = _analyticsCard(
-          title: 'Occupancy & Agreement Health',
+          title: context.tr('occupancyAndAgreementHealth'),
           child: total == 0
-              ? const Text(
-                  'Add rooms to view occupancy and agreement health analytics.',
+              ? Text(
+                  context.tr('noOccupancyAnalytics'),
                   style: TextStyle(color: Colors.black54, fontSize: 13),
                 )
               : Column(
@@ -577,42 +597,67 @@ class DashboardScreen extends StatelessWidget {
                       children: [
                         _legendDot(
                           AppColors.successColor,
-                          'Active / On Track ($healthyOccupied)',
+                          '${context.tr('activeOnTrack')} ($healthyOccupied)',
                         ),
                         _legendDot(
                           const Color(0xfff59e0b),
-                          'Expiring Soon ($expiringSoon)',
+                          '${context.tr('agreementExpiringSoon')} ($expiringSoon)',
                         ),
                         _legendDot(
                           const Color(0xffdc2626),
-                          'Expired / Overdue ($expiredOrOverdue)',
+                          '${context.tr('expiredOrOverdue')} ($expiredOrOverdue)',
                         ),
-                        _legendDot(const Color(0xff9ca3af), 'Vacant ($vacant)'),
+                        _legendDot(
+                          const Color(0xff9ca3af),
+                          '${context.tr('vacant')} ($vacant)',
+                        ),
                       ],
                     ),
                     const Divider(height: 24),
-                    const Text(
-                      'Agreement Durations (Rented Rooms)',
+                    Text(
+                      context.tr('rentedOfficeAgreementDurations'),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 10),
-                    _durationBar('3-Month Agreements', dur3, occupied),
-                    _durationBar('6-Month Agreements', dur6, occupied),
-                    _durationBar('12-Month Agreements', dur12, occupied),
+                    _durationBar(
+                      context
+                          .tr('agreementsOfMonths')
+                          .replaceAll('{count}', '3'),
+                      dur3,
+                      occupied,
+                    ),
+                    _durationBar(
+                      context
+                          .tr('agreementsOfMonths')
+                          .replaceAll('{count}', '6'),
+                      dur6,
+                      occupied,
+                    ),
+                    _durationBar(
+                      context
+                          .tr('agreementsOfMonths')
+                          .replaceAll('{count}', '12'),
+                      dur12,
+                      occupied,
+                    ),
                     if (durOther > 0)
-                      _durationBar('Custom Duration', durOther, occupied),
+                      _durationBar(
+                        context.tr('customDuration'),
+                        durOther,
+                        occupied,
+                      ),
                   ],
                 ),
         );
 
         final right = _analyticsCard(
-          title: 'Floor & Revenue Analytics',
+          title: context.tr('floorRevenueAnalytics'),
           child: byFloor.isEmpty
-              ? const Text(
-                  'No floor data available yet.',
+              ? Text(
+                  context.tr('noFloorData'),
                   style: TextStyle(color: Colors.black54, fontSize: 13),
                 )
               : Column(
