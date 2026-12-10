@@ -21,6 +21,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
   RoomBloc() : super(RoomInitial()) {
     on<RoomLoad>(_onLoad);
     on<RoomAdd>(_onAdd);
+    on<RoomImport>(_onImport);
     on<RoomUpdate>(_onUpdate);
     on<RoomDelete>(_onDelete);
     on<RoomClearAll>(_onClearAll);
@@ -101,6 +102,40 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     }
   }
 
+  Future<void> _onImport(RoomImport event, Emitter<RoomState> emit) async {
+    final ({int added, int incomplete}) result;
+    try {
+      result = await Store.importRooms(event.rooms);
+    } catch (error) {
+      emit(
+        RoomError(
+          'Could not import offices: $error',
+          localizationKey: 'importSpreadsheetError',
+        ),
+      );
+      _emitLoaded(emit);
+      return;
+    }
+    emit(
+      RoomsImported(
+        added: result.added,
+        skipped: event.rooms.length - result.added,
+        incomplete: result.incomplete,
+      ),
+    );
+    try {
+      await _reload(emit);
+    } catch (error) {
+      emit(
+        RoomError(
+          'Offices were saved, but the list could not be refreshed: $error',
+          localizationKey: 'officeLoadError',
+        ),
+      );
+      _emitLoaded(emit);
+    }
+  }
+
   Future<void> _onUpdate(RoomUpdate event, Emitter<RoomState> emit) async {
     try {
       await Store.updateRoom(event.id, event.room);
@@ -159,8 +194,8 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     'code': room.code,
     'block': room.block,
     'floor': room.floor,
-    'area': room.area,
-    'rent': room.rent,
+    'area': room.areaValue,
+    'rent': room.rentValue,
     'vat_registered': room.vatRegistered,
     'vat_rate': room.vatRate,
     'status': room.status,

@@ -56,6 +56,20 @@ class RoomError extends RoomState {
 /// Room added successfully.
 class RoomAdded extends RoomState {}
 
+class RoomsImported extends RoomState {
+  final int added;
+  final int skipped;
+  final int incomplete;
+  const RoomsImported({
+    required this.added,
+    required this.skipped,
+    this.incomplete = 0,
+  });
+
+  @override
+  List<Object?> get props => [added, skipped, incomplete];
+}
+
 /// Room updated successfully.
 class RoomUpdated extends RoomState {}
 

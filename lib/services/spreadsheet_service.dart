@@ -11,17 +11,25 @@ class ImportedRoom {
   final String name;
   final String block;
   final String floor;
-  final double area;
-  final double rent;
+  final double? area;
+  final double? rent;
   final String notes;
+  final String? tenantName;
+  final String? tenantPhone;
+  final String? tenantAlternatePhone;
+  final String? tenantEmail;
 
   const ImportedRoom({
     required this.name,
-    this.block = 'Block A',
-    this.floor = 'Floor 1',
-    this.area = 0,
-    this.rent = 0,
+    this.block = '',
+    this.floor = '',
+    this.area,
+    this.rent,
     this.notes = '',
+    this.tenantName,
+    this.tenantPhone,
+    this.tenantAlternatePhone,
+    this.tenantEmail,
   });
 }
 
@@ -51,6 +59,16 @@ class SpreadsheetService {
       'room',
       'room name',
       'room_name',
+      'room code',
+      'room number',
+      'room no',
+      'room no.',
+      'office',
+      'office name',
+      'office code',
+      'office number',
+      'office no',
+      'office no.',
       'space',
     ]);
     if (nameIndex < 0) {
@@ -61,9 +79,36 @@ class SpreadsheetService {
 
     final blockIndex = findHeader(['block']);
     final floorIndex = findHeader(['floor']);
-    final areaIndex = findHeader(['area', 'area (m2)', 'area (m²)']);
+    final areaIndex = findHeader([
+      'area',
+      'area m2',
+      'area m²',
+      'area (m2)',
+      'area (m²)',
+    ]);
     final rentIndex = findHeader(['rent', 'monthly rent', 'monthly_rent']);
-    final notesIndex = findHeader(['notes', 'room notes']);
+    final notesIndex = findHeader(['notes', 'room notes', 'office notes']);
+    final tenantIndex = findHeader([
+      'tenant name',
+      'tenant',
+      'customer name',
+      'customer',
+      'rental customer',
+      'rental customer name',
+    ]);
+
+    final phoneIndex = findHeader([
+      'tenant phone',
+      'customer phone',
+      'phone',
+      'phone number',
+    ]);
+    final alternatePhoneIndex = findHeader([
+      'alternate phone',
+      'backup phone',
+      'secondary phone',
+    ]);
+    final emailIndex = findHeader(['tenant email', 'customer email', 'email']);
 
     final imported = <ImportedRoom>[];
     for (var rowIndex = 1; rowIndex < rows.length; rowIndex++) {
@@ -71,27 +116,40 @@ class SpreadsheetService {
       String valueAt(int index) =>
           index >= 0 && index < row.length ? row[index].trim() : '';
 
+      String? optionalAt(int index) {
+        final value = valueAt(index);
+        return value.isEmpty ? null : value;
+      }
+
       final name = valueAt(nameIndex);
+      final tenantName = optionalAt(tenantIndex);
       if (name.isEmpty) continue;
 
-      final area =
-          double.tryParse(valueAt(areaIndex).replaceAll(',', '.')) ?? 0;
-      final rent =
-          double.tryParse(valueAt(rentIndex).replaceAll(',', '.')) ?? 0;
+      final area = _readNumber(valueAt(areaIndex));
+      final rent = _readNumber(valueAt(rentIndex));
 
       imported.add(
         ImportedRoom(
           name: name,
-          block: valueAt(blockIndex).isEmpty ? 'Block A' : valueAt(blockIndex),
-          floor: valueAt(floorIndex).isEmpty ? 'Floor 1' : valueAt(floorIndex),
-          area: area,
+          block: valueAt(blockIndex),
+          floor: valueAt(floorIndex),
+          area: area == 0 ? null : area,
           rent: rent,
           notes: valueAt(notesIndex),
+          tenantName: tenantName,
+          tenantPhone: optionalAt(phoneIndex),
+          tenantAlternatePhone: optionalAt(alternatePhoneIndex),
+          tenantEmail: optionalAt(emailIndex),
         ),
       );
     }
 
     return imported;
+  }
+
+  static double? _readNumber(String value) {
+    final number = double.tryParse(value.replaceAll(',', '.'));
+    return number != null && number.isFinite && number >= 0 ? number : null;
   }
 
   static List<List<String>> _readCsv(Uint8List bytes) {
@@ -192,54 +250,48 @@ class SpreadsheetService {
     return index - 1;
   }
 
-  static Uint8List exportCsv(List<Room> rooms) {
-    final rows = <List<Object?>>[
+  static List<List<Object>> _officeRows(List<Room> rooms) => [
+    [
+      'Name',
+      'Block',
+      'Floor',
+      'Area',
+      'Monthly Rent',
+      'Status',
+      'Room Notes',
+      'Tenant Name',
+      'Tenant Phone',
+      'Alternate Phone',
+      'Tenant Email',
+      'Lease Start',
+      'Lease End',
+      'Next Payment Due',
+    ],
+    for (final room in rooms)
       [
-        'Name',
-        'Block',
-        'Floor',
-        'Area',
-        'Monthly Rent',
-        'Status',
-        'Room Notes',
+        room.code,
+        room.block,
+        room.floor,
+        room.areaValue ?? '',
+        room.rentValue ?? '',
+        room.isOccupied ? 'Occupied' : 'Vacant',
+        room.roomNotes ?? '',
+        room.tenantName ?? '',
+        room.tenantPhone ?? '',
+        room.tenantAlternatePhone ?? '',
+        room.tenantEmail ?? '',
+        room.tenantStartDate ?? '',
+        room.tenantEndDate ?? '',
+        room.nextPaymentDate ?? '',
       ],
-      for (final room in rooms)
-        [
-          room.code,
-          room.block,
-          room.floor,
-          room.area,
-          room.rent,
-          room.status,
-          room.roomNotes ?? '',
-        ],
-    ];
-    final csv = Csv().encode(rows);
-    return Uint8List.fromList(utf8.encode(csv));
+  ];
+
+  static Uint8List exportCsv(List<Room> rooms) {
+    return Uint8List.fromList(utf8.encode(Csv().encode(_officeRows(rooms))));
   }
 
   static Uint8List exportXlsx(List<Room> rooms) {
-    final rows = <List<String?>>[
-      [
-        'Name',
-        'Block',
-        'Floor',
-        'Area',
-        'Monthly Rent',
-        'Status',
-        'Room Notes',
-      ],
-      for (final room in rooms)
-        [
-          room.code,
-          room.block,
-          room.floor,
-          room.area.toStringAsFixed(0),
-          room.rent.toStringAsFixed(0),
-          room.status,
-          room.roomNotes ?? '',
-        ],
-    ];
+    final rows = _officeRows(rooms);
 
     final sheetRows = StringBuffer();
     for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
@@ -250,10 +302,14 @@ class SpreadsheetService {
         columnIndex++
       ) {
         final reference = '${_columnName(columnIndex)}${rowIndex + 1}';
-        final value = _escapeXml(rows[rowIndex][columnIndex] ?? '');
-        cells.write(
-          '<c r="$reference" t="inlineStr"><is><t>$value</t></is></c>',
-        );
+        final value = rows[rowIndex][columnIndex];
+        if (value is num) {
+          cells.write('<c r="$reference"><v>$value</v></c>');
+        } else {
+          cells.write(
+            '<c r="$reference" t="inlineStr"><is><t xml:space="preserve">${_escapeXml(value.toString())}</t></is></c>',
+          );
+        }
       }
       sheetRows.write('<row r="${rowIndex + 1}">$cells</row>');
     }
@@ -264,21 +320,13 @@ class SpreadsheetService {
         '<sheetData>$sheetRows</sheetData></worksheet>';
 
     final archive = Archive()
+      ..addFile(ArchiveFile.string('[Content_Types].xml', _contentTypesXml()))
+      ..addFile(ArchiveFile.string('_rels/.rels', _rootRelsXml()))
+      ..addFile(ArchiveFile.string('xl/workbook.xml', _workbookXml()))
       ..addFile(
-        ArchiveFile('[Content_Types].xml', 0, utf8.encode(_contentTypesXml())),
+        ArchiveFile.string('xl/_rels/workbook.xml.rels', _workbookRelsXml()),
       )
-      ..addFile(ArchiveFile('_rels/.rels', 0, utf8.encode(_rootRelsXml())))
-      ..addFile(ArchiveFile('xl/workbook.xml', 0, utf8.encode(_workbookXml())))
-      ..addFile(
-        ArchiveFile(
-          'xl/_rels/workbook.xml.rels',
-          0,
-          utf8.encode(_workbookRelsXml()),
-        ),
-      )
-      ..addFile(
-        ArchiveFile('xl/worksheets/sheet1.xml', 0, utf8.encode(sheetXml)),
-      );
+      ..addFile(ArchiveFile.string('xl/worksheets/sheet1.xml', sheetXml));
 
     return Uint8List.fromList(ZipEncoder().encodeBytes(archive));
   }

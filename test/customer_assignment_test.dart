@@ -164,6 +164,8 @@ void main() {
             if (code == '101') {
               await Store.upsertTenant(roomId, {
                 'name': 'Ada Lovelace',
+                'alternate_phone': '555-0198',
+                'email': 'ada@example.com',
                 'next_payment_date': DateHelpers.formatDate(
                   DateHelpers.today().subtract(const Duration(days: 1)),
                 ),
@@ -195,6 +197,11 @@ void main() {
           expect(find.text('Ada Lovelace'), findsOneWidget);
 
           if (language.locale.languageCode == 'en') {
+            expect(find.text('In progress'), findsOneWidget);
+            expect(find.text('86%'), findsOneWidget);
+            expect(find.byTooltip('Phone'), findsOneWidget);
+            expect(find.text('ada@example.com'), findsOneWidget);
+            expect(find.text('Alternate phone · 555-0198'), findsOneWidget);
             final room = (await Store.rooms()).first;
             final context = tester.element(find.byType(CustomersScreen));
             context.read<RoomBloc>().add(
@@ -219,6 +226,9 @@ void main() {
             }
             expect(tester.takeException(), isNull);
             expect(find.text('555-0199'), findsOneWidget);
+            expect(find.text('Complete'), findsOneWidget);
+            expect(find.text('In progress'), findsNothing);
+            expect(find.text('100%'), findsOneWidget);
             expect(find.text('Alternate phone · 555-0198'), findsOneWidget);
             await tester.enterText(find.byType(TextField), '555-0198');
             await tester.pump();
@@ -251,6 +261,21 @@ void main() {
           expect(find.text('Reassign'), findsNothing);
           expect(strings.text('reassignCustomer'), isNot('reassignCustomer'));
           expect(strings.text('saveCustomerDetails'), isNot('Save details'));
+        }
+        if (language.locale.languageCode == 'en') {
+          await tester.binding.setSurfaceSize(const Size(1040, 700));
+          await tester.pumpAndSettle();
+          expect(find.text('Details'), findsOneWidget);
+          await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('View customer details'));
+          await tester.pumpAndSettle();
+          expect(find.text('Tenant & Lease'), findsOneWidget);
+          expect(find.text('Edit').hitTestable(), findsOneWidget);
+          await tester.tap(find.byTooltip('Close'));
+          await tester.pumpAndSettle();
+          await tester.binding.setSurfaceSize(const Size(320, 700));
+          await tester.pumpAndSettle();
         }
         await tester.tap(find.byIcon(Icons.more_horiz_rounded));
         await tester.pumpAndSettle();

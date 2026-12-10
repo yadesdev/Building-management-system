@@ -230,13 +230,14 @@ class RoomTable extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                '${room.block} · ${room.floor} · ${room.area.toStringAsFixed(0)} m²',
+                _officeMetadata(room),
                 style: const TextStyle(fontSize: 13, color: Colors.black54),
               ),
+              if (room.needsOfficeDetails) _missingOfficeDetails(context),
               const Divider(height: 20, color: AppColors.borderColor),
               _compactDetail(
                 context.tr('monthlyRent'),
-                room.rent.toStringAsFixed(0),
+                room.rentValue?.toStringAsFixed(0) ?? '—',
                 color: AppColors.primary,
               ),
               _compactDetail(
@@ -393,13 +394,15 @@ class RoomTable extends StatelessWidget {
                           ],
                         ),
                         Text(
-                          '${r.block} · ${r.floor} · ${r.area.toStringAsFixed(0)} m²',
+                          _officeMetadata(r),
                           style: const TextStyle(
                             color: Colors.black45,
                             fontSize: 12,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (r.needsOfficeDetails)
+                          _missingOfficeDetails(context),
                       ],
                     ),
                   ),
@@ -475,7 +478,7 @@ class RoomTable extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    r.rent.toStringAsFixed(0),
+                    r.rentValue?.toStringAsFixed(0) ?? '—',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   if (r.vatRegistered)
@@ -617,6 +620,26 @@ class RoomTable extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Widget _missingOfficeDetails(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Text(
+      context.tr('officeNeedsDetails'),
+      style: const TextStyle(
+        color: Color(0xff854d0e),
+        fontWeight: FontWeight.w700,
+        fontSize: 12,
+      ),
+    ),
+  );
+
+  String _officeMetadata(Room room) {
+    final details = [
+      if (room.location.isNotEmpty) room.location,
+      if (room.areaValue != null) '${room.area.toStringAsFixed(0)} m²',
+    ];
+    return details.isEmpty ? '—' : details.join(' · ');
   }
 
   void _handleTap(BuildContext context, Room room) {

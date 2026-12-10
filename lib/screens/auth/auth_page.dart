@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../widgets/bms_logo.dart';
 import '../../bloc/auth/auth_bloc.dart';
 import '../../bloc/auth/auth_event.dart';
 import '../../bloc/auth/auth_state.dart';
@@ -55,13 +56,7 @@ class _AuthPageState extends State<AuthPage> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Image.asset(
-              'assets/branding/bms-et-logo.png',
-              width: 92,
-              height: 92,
-              cacheWidth: 256,
-              semanticLabel: 'BMS-ET',
-            ),
+            child: const BmsLogo(size: 92),
           );
           final leftPanel = Container(
             decoration: const BoxDecoration(color: Color(0xff173e35)),

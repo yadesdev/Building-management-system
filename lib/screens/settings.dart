@@ -437,10 +437,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final roomMap = backup.room;
     final room = Room(
       code: roomMap['code'] as String,
-      block: roomMap['block'] as String? ?? 'Block A',
-      floor: roomMap['floor'] as String? ?? 'Floor 1',
-      area: (roomMap['area'] as num?)?.toDouble() ?? 0,
-      rent: (roomMap['rent'] as num?)?.toDouble() ?? 0,
+      block: roomMap['block'] as String? ?? '',
+      floor: roomMap['floor'] as String? ?? '',
+      area: (roomMap['area'] as num?)?.toDouble(),
+      rent: (roomMap['rent'] as num?)?.toDouble(),
       vatRegistered: roomMap['vat_registered'] as bool? ?? false,
       vatRate: (roomMap['vat_rate'] as num?)?.toDouble() ?? 15,
       status: roomMap['status'] as String? ?? 'Vacant',

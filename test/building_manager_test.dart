@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:building_management_system/bloc/room/room_bloc.dart';
+import 'package:building_management_system/bloc/room/room_event.dart';
+import 'package:building_management_system/bloc/room/room_state.dart';
 import 'package:building_management_system/database/store.dart';
 import 'package:building_management_system/models/payment.dart';
 import 'package:building_management_system/models/room.dart';
@@ -15,6 +18,7 @@ import 'package:building_management_system/screens/dashboard.dart';
 import 'package:building_management_system/screens/rooms.dart';
 import 'package:building_management_system/services/local_file_service.dart';
 import 'package:building_management_system/services/report_pdf_service.dart';
+import 'package:building_management_system/services/spreadsheet_service.dart';
 import 'package:building_management_system/utils/date_helpers.dart';
 import 'package:building_management_system/widgets/document_viewer_dialog.dart';
 import 'package:building_management_system/widgets/room_detail_dialog.dart';
@@ -335,6 +339,161 @@ void main() {
       await Store.clearAllRooms();
       expect(await Store.rooms(), isEmpty);
     });
+  });
+
+  test(
+    'Excel imports offices once and preserves customer names and edits',
+    () async {
+      await Store.open(customPath: inMemoryDatabasePath);
+      addTearDown(Store.db.close);
+      final bloc = RoomBloc();
+      addTearDown(bloc.close);
+      expect(await Store.rooms(), isEmpty);
+
+      final bytes = SpreadsheetService.exportXlsx([
+        Room(
+          code: 'A-101',
+          block: 'A',
+          floor: '1',
+          area: 24.5,
+          rent: 5000.25,
+          tenantName: 'ሀና',
+          tenantPhone: '0911000000',
+          tenantAlternatePhone: '+251911000001',
+          tenantEmail: 'hana@example.com',
+          tenantStartDate: '2026-01-01',
+          tenantEndDate: '2026-04-01',
+          nextPaymentDate: '2026-02-01',
+        ),
+        Room(code: 'a-101', block: 'A', floor: '1', area: 24, rent: 8000),
+        Room(code: 'A-102', block: 'A', floor: '1', area: 28, rent: 6000),
+      ]);
+      final worksheet = ZipDecoder()
+          .decodeBytes(bytes)
+          .files
+          .firstWhere((entry) => entry.name == 'xl/worksheets/sheet1.xml');
+      final xml = utf8.decode(worksheet.content);
+      expect(xml, contains('Lease Start'));
+      expect(xml, contains('Lease End'));
+      expect(xml, contains('Next Payment Due'));
+      expect(xml, contains('2026-02-01'));
+      final rows = await SpreadsheetService.readFile('offices.xlsx', bytes);
+      final rooms = [
+        for (final row in rows)
+          Room(
+            code: row.name,
+            block: row.block,
+            floor: row.floor,
+            area: row.area,
+            rent: row.rent,
+            tenantName: row.tenantName,
+            tenantPhone: row.tenantPhone,
+            tenantAlternatePhone: row.tenantAlternatePhone,
+            tenantEmail: row.tenantEmail,
+          ),
+      ];
+
+      Future<RoomsImported> import() async {
+        final result = bloc.stream.firstWhere(
+          (state) => state is RoomsImported,
+        );
+        final loaded = bloc.stream.firstWhere((state) => state is RoomLoaded);
+        bloc.add(RoomImport(rooms));
+        final imported = await result as RoomsImported;
+        await loaded;
+        return imported;
+      }
+
+      expect(await import(), const RoomsImported(added: 2, skipped: 1));
+      final [occupied, vacant] = await Store.rooms();
+      expect(occupied.tenantName, 'ሀና');
+      expect(occupied.tenantPhone, '0911000000');
+      expect(occupied.tenantAlternatePhone, '+251911000001');
+      expect(occupied.tenantEmail, 'hana@example.com');
+      expect(occupied.area, 24.5);
+      expect(occupied.rent, 5000.25);
+      expect(vacant.isOccupied, isFalse);
+
+      await Store.upsertTenant(occupied.id!, {
+        'name': 'Updated name',
+        'rent': 7000.0,
+      });
+      expect(await import(), const RoomsImported(added: 0, skipped: 3));
+      final saved = await Store.rooms();
+      expect(saved, hasLength(2));
+      expect(saved.first.id, occupied.id);
+      expect(saved.first.tenantName, 'Updated name');
+      expect(saved.first.rent, 7000);
+      final reexport = await SpreadsheetService.readFile(
+        'offices.xlsx',
+        SpreadsheetService.exportXlsx(saved),
+      );
+      expect(reexport.first.tenantName, 'Updated name');
+      expect(reexport.first.tenantPhone, '0911000000');
+      expect(reexport.first.tenantAlternatePhone, '+251911000001');
+      expect(reexport.first.tenantEmail, 'hana@example.com');
+      expect(reexport.last.tenantName, isNull);
+    },
+  );
+
+  test('incomplete office spreadsheet keeps missing fields through edits and export', () async {
+    await Store.open(customPath: inMemoryDatabasePath);
+    addTearDown(Store.db.close);
+
+    final bytes = SpreadsheetService.exportXlsx([
+      Room(
+        code: 'A-103',
+        block: '',
+        floor: '',
+        area: null,
+        rent: null,
+        tenantName: 'Hana',
+      ),
+    ]);
+    final row = (await SpreadsheetService.readFile(
+      'offices.xlsx',
+      bytes,
+    )).single;
+    expect(row.block, isEmpty);
+    expect(row.floor, isEmpty);
+    expect(row.area, isNull);
+    expect(row.rent, isNull);
+    expect(row.tenantName, 'Hana');
+
+    final imported = Room(
+      code: row.name,
+      block: row.block,
+      floor: row.floor,
+      area: row.area,
+      rent: row.rent,
+      tenantName: row.tenantName,
+    );
+    expect(await Store.importRooms([imported]), (added: 1, incomplete: 1));
+    final office = (await Store.rooms()).single;
+    expect(office.rentValue, isNull);
+    expect(office.areaValue, isNull);
+    await Store.updateRoom(
+      office.id!,
+      Room(code: office.code, block: 'A', floor: '', area: 28.5, rent: null),
+    );
+    expect(await Store.importRooms([imported]), (added: 0, incomplete: 0));
+    final updated = (await Store.rooms()).single;
+    expect(updated.block, 'A');
+    expect(updated.areaValue, 28.5);
+    expect(updated.rentValue, isNull);
+    expect(updated.tenantName, 'Hana');
+    final exported = await SpreadsheetService.readFile(
+      'offices.xlsx',
+      SpreadsheetService.exportXlsx([updated]),
+    );
+    expect(exported.single.rent, isNull);
+    expect(
+      (await SpreadsheetService.readFile(
+        'minimal.csv',
+        utf8.encode('Office No.\nA-104\n'),
+      )).single.area,
+      isNull,
+    );
   });
 
   group('UI Widget tests', () {

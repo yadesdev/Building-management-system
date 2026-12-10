@@ -223,6 +223,10 @@ class Store {
     int? targetRoomId,
     Map<String, Object?>? agreement,
   }) async {
+    final tenantId = customer.tenantId;
+    if (tenantId == null) {
+      throw StateError('The customer record is missing an ID.');
+    }
     if (targetRoomId != null) {
       final start = DateHelpers.parseDate(agreement?['start_date'] as String?);
       final end = DateHelpers.parseDate(agreement?['end_date'] as String?);
@@ -245,7 +249,7 @@ class Store {
       final tenant = (await txn.query(
         'tenants',
         where: 'id = ?',
-        whereArgs: [customer.tenantId],
+        whereArgs: [tenantId],
       )).firstOrNull;
       if (tenant == null ||
           tenant['room_id'] != customer.id ||
@@ -302,7 +306,7 @@ class Store {
           },
         },
         where: 'id = ?',
-        whereArgs: [customer.tenantId],
+        whereArgs: [tenantId],
       );
       if (customer.id != null) {
         await txn.update(
@@ -441,33 +445,58 @@ class Store {
     }
   }
 
-  /// Insert a new room.
-  static Future<int> insertRoom(Room room) async {
-    if (!room.isOccupied) return db.insert('rooms', room.toMap());
+  /// Imports new offices and their optional tenant names in one transaction.
+  static Future<({int added, int incomplete})> importRooms(
+    List<Room> rooms,
+  ) async {
     return db.transaction((txn) async {
-      final id = await txn.insert('rooms', {
-        ...room.toMap(),
-        'status': 'Occupied',
-      });
-      await txn.insert('tenants', {
-        'room_id': id,
-        'name': room.tenantName,
-        'phone': room.tenantPhone,
-        'alternate_phone': room.tenantAlternatePhone,
-        'email': room.tenantEmail,
-        'id_number': room.tenantIdNumber,
-        'start_date': room.tenantStartDate,
-        'end_date': room.tenantEndDate,
-        'duration_months': room.durationMonths ?? 3,
-        'next_payment_date': room.nextPaymentDate,
-        'last_paid_date': room.lastPaidDate,
-        'agreement_path': room.agreementPath,
-        'identity_path': room.identityPath,
-        'notes': room.notes,
-        'other_document_paths': jsonEncode(room.otherDocumentPaths),
-      });
-      return id;
+      final existing = await txn.query('rooms', columns: ['code']);
+      final codes = {
+        for (final row in existing)
+          (row['code'] as String?)?.trim().toLowerCase(),
+      };
+      var added = 0;
+      var incomplete = 0;
+      for (final room in rooms) {
+        if (!codes.add(room.code.trim().toLowerCase())) continue;
+        await _insertRoom(txn, room);
+        added++;
+        if (room.needsOfficeDetails) incomplete++;
+      }
+      return (added: added, incomplete: incomplete);
     });
+  }
+
+  /// Insert a new room.
+  static Future<int> insertRoom(Room room) {
+    if (!room.isOccupied) return _insertRoom(db, room);
+    return db.transaction((txn) => _insertRoom(txn, room));
+  }
+
+  static Future<int> _insertRoom(DatabaseExecutor executor, Room room) async {
+    if (!room.isOccupied) return executor.insert('rooms', room.toMap());
+    final id = await executor.insert('rooms', {
+      ...room.toMap(),
+      'status': 'Occupied',
+    });
+    await executor.insert('tenants', {
+      'room_id': id,
+      'name': room.tenantName,
+      'phone': room.tenantPhone,
+      'alternate_phone': room.tenantAlternatePhone,
+      'email': room.tenantEmail,
+      'id_number': room.tenantIdNumber,
+      'start_date': room.tenantStartDate,
+      'end_date': room.tenantEndDate,
+      'duration_months': room.durationMonths ?? 3,
+      'next_payment_date': room.nextPaymentDate,
+      'last_paid_date': room.lastPaidDate,
+      'agreement_path': room.agreementPath,
+      'identity_path': room.identityPath,
+      'notes': room.notes,
+      'other_document_paths': jsonEncode(room.otherDocumentPaths),
+    });
+    return id;
   }
 
   /// Update a room's details.
@@ -495,13 +524,13 @@ class Store {
     Map<String, Object?> data, {
     bool remove = false,
   }) async {
-    final rent = (data['rent'] as num?)?.toDouble() ?? 0.0;
+    final rent = (data['rent'] as num?)?.toDouble();
     await db.transaction((txn) async {
       if (remove) {
         await txn.delete('tenants', where: 'room_id = ?', whereArgs: [roomId]);
         await txn.update(
           'rooms',
-          {'rent': rent, 'status': 'Vacant'},
+          {if (data.containsKey('rent')) 'rent': rent, 'status': 'Vacant'},
           where: 'id = ?',
           whereArgs: [roomId],
         );
@@ -524,7 +553,7 @@ class Store {
         }
         await txn.update(
           'rooms',
-          {'rent': rent, 'status': 'Occupied'},
+          {if (data.containsKey('rent')) 'rent': rent, 'status': 'Occupied'},
           where: 'id = ?',
           whereArgs: [roomId],
         );
@@ -601,14 +630,19 @@ class Store {
         tenantId = tenant['id'] as int;
         final due = expectedRoom.nextPaymentDateParsed;
         dueDate = DateHelpers.formatDate(due ?? date);
-        if (!renewAgreement && due != null && due.isAfter(date)) {
+        final lastPaidDate = tenant['last_paid_date'] as String?;
+        if (!renewAgreement &&
+            due != null &&
+            due.isAfter(date) &&
+            lastPaidDate != null &&
+            lastPaidDate.isNotEmpty) {
           final recorded = await txn.query(
             'payments',
             columns: ['id'],
             where:
                 'room_id = ? AND tenant_name = ? AND paid_date = ? AND is_paid = 1 '
                 'AND (tenant_id = ? OR tenant_id IS NULL)',
-            whereArgs: [roomId, tenantName, tenant['last_paid_date'], tenantId],
+            whereArgs: [roomId, tenantName, lastPaidDate, tenantId],
             limit: 1,
           );
           if (expectedRoom.isRentCovered(

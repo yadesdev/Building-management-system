@@ -36,20 +36,22 @@ class DocumentViewerDialog extends StatelessWidget {
   }
 
   Future<void> _openExternally(BuildContext context) async {
-    try {
-      if (Platform.isLinux) {
-        await Process.run('xdg-open', [filePath]);
-      } else if (Platform.isMacOS) {
-        await Process.run('open', [filePath]);
-      } else if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '', filePath]);
-      }
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(context.tr('fileOpenError'))));
-      }
-    }
+    final opened = await LocalFileService.openExternally(
+      File(filePath).absolute.uri,
+    );
+    if (!context.mounted || opened) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        content: Text(context.tr('fileOpenError')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(context.tr('close')),
+          ),
+        ],
+      ),
+    );
   }
 
   @override

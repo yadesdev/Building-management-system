@@ -53,10 +53,10 @@ class _RoomDialogState extends State<RoomDialog> {
     text: widget.existingRoom?.floor ?? 'Floor 1',
   );
   late final TextEditingController area = TextEditingController(
-    text: widget.existingRoom?.area.toString() ?? '',
+    text: widget.existingRoom?.areaValue?.toString() ?? '',
   );
   late final TextEditingController rent = TextEditingController(
-    text: widget.existingRoom?.rent.toString() ?? '',
+    text: widget.existingRoom?.rentValue?.toString() ?? '',
   );
   late final TextEditingController roomNotes = TextEditingController(
     text: widget.existingRoom?.roomNotes ?? '',
@@ -128,12 +128,15 @@ class _RoomDialogState extends State<RoomDialog> {
       });
       return;
     }
+    final isNew = widget.existingRoom == null;
+    final blockName = block.text.trim();
+    final floorName = floor.text.trim();
     Navigator.pop(context, {
       'code': code.text.trim(),
-      'block': block.text.trim().isEmpty ? 'Block A' : block.text.trim(),
-      'floor': floor.text.trim().isEmpty ? 'Floor 1' : floor.text.trim(),
-      'area': double.parse(area.text.trim()),
-      'rent': double.parse(rent.text.trim()),
+      'block': isNew && blockName.isEmpty ? 'Block A' : blockName,
+      'floor': isNew && floorName.isEmpty ? 'Floor 1' : floorName,
+      'area': double.tryParse(area.text.trim()),
+      'rent': double.tryParse(rent.text.trim()),
       'status': widget.existingRoom?.status ?? 'Vacant',
       'image_path': imagePath,
       'room_notes': roomNotes.text.trim(),
@@ -205,11 +208,12 @@ class _RoomDialogState extends State<RoomDialog> {
                         area,
                         context.tr('area'),
                         number: true,
-                        required: true,
+                        required: !isEdit,
                         validator: (value) => _validateNumber(
                           value,
                           'officeAreaInvalid',
                           positive: true,
+                          allowBlank: isEdit,
                         ),
                       ),
                     ],
@@ -222,10 +226,13 @@ class _RoomDialogState extends State<RoomDialog> {
                         rent,
                         context.tr('monthlyRent'),
                         number: true,
-                        required: true,
+                        required: !isEdit,
                         icon: Icons.payments_outlined,
-                        validator: (value) =>
-                            _validateNumber(value, 'officeRentInvalid'),
+                        validator: (value) => _validateNumber(
+                          value,
+                          'officeRentInvalid',
+                          allowBlank: isEdit,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Material(
@@ -432,8 +439,11 @@ class _RoomDialogState extends State<RoomDialog> {
     String? value,
     String errorKey, {
     bool positive = false,
+    bool allowBlank = false,
   }) {
-    final number = double.tryParse(value?.trim() ?? '');
+    final input = value?.trim() ?? '';
+    if (allowBlank && input.isEmpty) return null;
+    final number = double.tryParse(input);
     if (number == null ||
         !number.isFinite ||
         number < 0 ||

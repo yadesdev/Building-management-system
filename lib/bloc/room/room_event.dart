@@ -27,6 +27,14 @@ class RoomAdd extends RoomEvent {
   List<Object?> get props => [room];
 }
 
+class RoomImport extends RoomEvent {
+  final List<Room> rooms;
+  const RoomImport(this.rooms);
+
+  @override
+  List<Object?> get props => [rooms];
+}
+
 /// Update an existing room.
 class RoomUpdate extends RoomEvent {
   final int id;

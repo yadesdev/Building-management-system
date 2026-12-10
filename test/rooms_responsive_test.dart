@@ -1,3 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:building_management_system/bloc/room/room_state.dart';
+import 'package:building_management_system/database/store.dart';
+import 'package:building_management_system/services/spreadsheet_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:building_management_system/bloc/room/room_bloc.dart';
@@ -10,6 +19,99 @@ import 'package:building_management_system/utils/date_helpers.dart';
 import 'package:building_management_system/screens/rooms.dart';
 
 void main() {
+  testWidgets(
+    'importing an Excel selection adds a partial office to the database',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final directory = Directory.systemTemp.createTempSync('bms-import-test-');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final file = File('${directory.path}/Office list.XLSX');
+      file.writeAsBytesSync(
+        SpreadsheetService.exportXlsx([
+          Room(code: 'B-102', block: '', floor: '', area: null, rent: null),
+        ]),
+      );
+      await tester.runAsync(() async {
+        await Store.open(customPath: inMemoryDatabasePath);
+        addTearDown(Store.db.close);
+      });
+      final bloc = RoomBloc();
+
+      final pickedFile = Completer<String>();
+      const channel = MethodChannel('bms_et/export_file');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'selectSpreadsheet');
+        return pickedFile.future;
+      });
+
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BlocProvider.value(
+              value: bloc,
+              child: Scaffold(
+                body: BlocBuilder<RoomBloc, RoomState>(
+                  buildWhen: (_, state) => state is RoomLoaded,
+                  builder: (context, state) => RoomsScreen(
+                    rooms: state is RoomLoaded ? state.rooms : const [],
+                    searchQuery: '',
+                    onSearchChanged: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Show menu'));
+        await tester.pumpAndSettle();
+
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Import Excel'));
+          final progress = find.text('Choose a spreadsheet to import');
+          final selectionDeadline = DateTime.now().add(
+            const Duration(seconds: 3),
+          );
+          while (progress.evaluate().isEmpty &&
+              DateTime.now().isBefore(selectionDeadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+            await tester.pump();
+          }
+          expect(progress, findsOneWidget);
+          expect(find.byType(LinearProgressIndicator), findsOneWidget);
+          pickedFile.complete(file.path);
+          final deadline = DateTime.now().add(const Duration(seconds: 3));
+          while (find.text('B-102').evaluate().isEmpty &&
+              DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+            await tester.pump();
+          }
+          final office = (await Store.rooms()).single;
+          expect(office.code, 'B-102');
+          expect(office.areaValue, isNull);
+          expect(office.rentValue, isNull);
+        });
+        expect(find.text('B-102'), findsOneWidget);
+        expect(
+          find.text('Imported 1 offices. Skipped 0 duplicates.'),
+          findsOneWidget,
+        );
+        expect(find.text('Offices needing details: 1'), findsOneWidget);
+        expect(find.text('Needs details'), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(bloc.close);
+        debugDefaultTargetPlatformOverride = previousPlatform;
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    },
+  );
+
   for (final size in [
     const Size(320, 844),
     const Size(390, 844),

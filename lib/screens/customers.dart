@@ -203,8 +203,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
         code: target.code,
         block: target.block,
         floor: target.floor,
-        area: target.area,
-        rent: target.rent,
+        area: target.areaValue,
+        rent: target.rentValue,
         tenantName: customer.tenantName,
         tenantPhone: customer.tenantPhone,
         tenantAlternatePhone: customer.tenantAlternatePhone,
@@ -358,6 +358,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   _columnLabel('office'),
                                   _columnLabel('agreementEnds'),
                                   _columnLabel('payment'),
+                                  _columnLabel('customerDetailsStatus'),
                                 ],
                                 leading: const SizedBox(width: 36),
                                 actions: const SizedBox(width: 48),
@@ -424,6 +425,93 @@ class _CustomersScreenState extends State<CustomersScreen> {
     ),
   );
 
+  Widget _detailsProgress(Room customer, {required bool hasPrimaryPhone}) {
+    final assigned = customer.id != null;
+    final start = customer.startDateParsed;
+    final end = customer.endDateParsed;
+    final checks = [
+      ('phone', hasPrimaryPhone),
+      if (assigned) ...[
+        ('startDate', start != null),
+        ('endDate', end != null && (start == null || end.isAfter(start))),
+        ...customer.officeDetailChecks,
+      ],
+    ];
+    final missing = checks.where((check) => !check.$2).map((check) => check.$1);
+    final completed = checks.length - missing.length;
+    final progress = completed / checks.length;
+    final complete = missing.isEmpty;
+    final (status, color, trackColor, icon) = complete
+        ? (
+            'customerDetailsComplete',
+            AppColors.successColor,
+            const Color(0xffe8f4ef),
+            Icons.check_rounded,
+          )
+        : completed == 0
+        ? (
+            'customerDetailsNotStarted',
+            const Color(0xffb91c1c),
+            const Color(0xfffecaca),
+            Icons.priority_high_rounded,
+          )
+        : (
+            'customerDetailsInProgress',
+            const Color(0xff92400e),
+            const Color(0xfffde68a),
+            Icons.hourglass_bottom_rounded,
+          );
+    final indicator = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: SizedBox.square(
+            dimension: 21,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CircularProgressIndicator(
+                  value: progress,
+                  strokeWidth: 2,
+                  color: color,
+                  backgroundColor: trackColor,
+                ),
+                Icon(icon, size: 13, color: color),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.tr(status),
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+              Text(
+                '${(progress * 100).round()}%',
+                style: const TextStyle(fontSize: 12, color: AppColors.textDark),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return complete
+        ? indicator
+        : Tooltip(
+            message: missing.map(context.tr).join(' · '),
+            triggerMode: TooltipTriggerMode.tap,
+            child: indicator,
+          );
+  }
+
   Widget _customerRow(
     Room customer,
     List<Room> vacant,
@@ -447,7 +535,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
     );
     final office = Text(
       assigned
-          ? '${customer.code} · ${customer.block} · ${customer.floor}'
+          ? [
+              customer.code,
+              if (customer.location.isNotEmpty) customer.location,
+            ].join(' · ')
           : context.tr('customerUnassigned'),
       style: TextStyle(
         color: assigned ? AppColors.primary : Colors.black54,
@@ -459,6 +550,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
       if (alternate.isNotEmpty) '${context.tr('alternatePhone')} · $alternate',
       if (email.isNotEmpty) email,
     ];
+    final detailsProgress = _detailsProgress(
+      customer,
+      hasPrimaryPhone: phone.isNotEmpty,
+    );
     final actions = MenuAnchor(
       builder: (context, controller, _) => IconButton(
         tooltip: MaterialLocalizations.of(context).showMenuTooltip,
@@ -495,6 +590,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
           ),
         ),
         if (assigned) ...[
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.edit_outlined),
+            onPressed: () => RoomDetailDialog.show(
+              context,
+              roomId: customer.id!,
+              initialRoom: customer,
+              showCustomerDetails: true,
+            ),
+            child: Text(context.tr('viewCustomerDetails')),
+          ),
           MenuItemButton(
             leadingIcon: const Icon(Icons.meeting_room_outlined),
             onPressed: () => RoomDetailDialog.show(
@@ -542,6 +647,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     if (assigned && end.isNotEmpty)
                       Text('${context.tr('agreementEnds')} · $end'),
                     if (assigned) paymentStatus,
+                    detailsProgress,
                   ],
                 ),
               ]
@@ -558,6 +664,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 office,
                 Text(assigned && end.isNotEmpty ? end : '—'),
                 paymentStatus,
+                detailsProgress,
               ],
         actions: actions,
       ),

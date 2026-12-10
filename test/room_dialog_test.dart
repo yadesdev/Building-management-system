@@ -1,9 +1,50 @@
+import 'package:building_management_system/models/room.dart';
 import 'package:building_management_system/localization/app_localizations.dart';
 import 'package:building_management_system/widgets/room_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('an admin can fill only some fields on an incomplete office', (
+    tester,
+  ) async {
+    Map<String, Object?>? savedOffice;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                savedOffice = await RoomDialog.show(
+                  context,
+                  existingRoom: Room(
+                    code: 'A-103',
+                    block: '',
+                    floor: '',
+                    area: null,
+                    rent: null,
+                  ),
+                );
+              },
+              child: const Text('Edit imported office'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit imported office'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    expect(tester.widget<TextField>(fields.at(4)).controller!.text, isEmpty);
+    await tester.enterText(fields.at(1), 'A');
+    await tester.tap(find.text('Update office'));
+    await tester.pumpAndSettle();
+    expect(savedOffice, containsPair('block', 'A'));
+    expect(savedOffice, containsPair('floor', ''));
+    expect(savedOffice, containsPair('area', null));
+    expect(savedOffice, containsPair('rent', null));
+  });
+
   testWidgets('narrow office sheet validates and saves through its footer', (
     tester,
   ) async {

@@ -21,6 +21,72 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_window_present(GTK_WINDOW(window));
 }
 
+static gboolean is_spreadsheet_file(const GtkFileFilterInfo* info,
+                                    gpointer user_data) {
+  if (info->display_name == nullptr) return FALSE;
+  g_autofree gchar* filename = g_ascii_strdown(info->display_name, -1);
+  return g_str_has_suffix(filename, ".xlsx") ||
+         g_str_has_suffix(filename, ".csv");
+}
+
+static void export_file_method_cb(FlMethodChannel* channel,
+                                  FlMethodCall* call,
+                                  gpointer user_data) {
+  const char* method = fl_method_call_get_name(call);
+  const bool saving = g_strcmp0(method, "selectSavePath") == 0;
+  if (!saving && g_strcmp0(method, "selectSpreadsheet") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+
+  FlValue* args = fl_method_call_get_args(call);
+  auto string_arg = [args](const char* key) -> const char* {
+    if (fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return nullptr;
+    FlValue* value = fl_value_lookup_string(args, key);
+    return value != nullptr && fl_value_get_type(value) == FL_VALUE_TYPE_STRING
+               ? fl_value_get_string(value)
+               : nullptr;
+  };
+  const char* title = string_arg("title");
+  const char* filename = string_arg("filename");
+  const char* cancel = string_arg("cancel");
+  const char* accept = string_arg("accept");
+  if (title == nullptr || cancel == nullptr || accept == nullptr ||
+      (saving && filename == nullptr)) {
+    fl_method_call_respond_error(call, "invalid-arguments",
+                                 "Missing save dialog options", nullptr, nullptr);
+    return;
+  }
+
+  GtkWidget* dialog = gtk_file_chooser_dialog_new(
+      title, GTK_WINDOW(user_data),
+      saving ? GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN,
+      cancel, GTK_RESPONSE_CANCEL, accept, GTK_RESPONSE_ACCEPT, nullptr);
+  gtk_window_set_destroy_with_parent(GTK_WINDOW(dialog), TRUE);
+  GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
+  if (saving) {
+    gtk_file_chooser_set_current_name(chooser, filename);
+    gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
+  } else {
+    GtkFileFilter* spreadsheets = gtk_file_filter_new();
+    gtk_file_filter_set_name(spreadsheets, "Excel (.xlsx), CSV (.csv)");
+    gtk_file_filter_add_custom(spreadsheets, GTK_FILE_FILTER_DISPLAY_NAME,
+                               is_spreadsheet_file, nullptr, nullptr);
+    gtk_file_chooser_add_filter(chooser, spreadsheets);
+  }
+  gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+
+  g_autofree gchar* path = nullptr;
+  if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+    path = gtk_file_chooser_get_filename(chooser);
+  }
+  gtk_widget_destroy(dialog);
+
+  g_autoptr(FlValue) result =
+      path == nullptr ? fl_value_new_null() : fl_value_new_string(path);
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -85,6 +151,16 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) export_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "bms_et/export_file", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      export_channel, export_file_method_cb, window, nullptr);
+  g_object_set_data_full(G_OBJECT(view), "bms-export-channel",
+                         g_steal_pointer(&export_channel), g_object_unref);
+
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

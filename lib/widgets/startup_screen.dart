@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../localization/app_localizations.dart';
+import 'bms_logo.dart';
 
 class StartupScreen extends StatelessWidget {
   const StartupScreen({super.key});
@@ -14,12 +15,7 @@ class StartupScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              'assets/branding/bms-et-logo.png',
-              width: 88,
-              height: 88,
-              semanticLabel: 'BMS ET',
-            ),
+            const BmsLogo(size: 88, fallbackColor: Color(0xffa7decf)),
             const SizedBox(height: 24),
             const SizedBox.square(
               dimension: 24,

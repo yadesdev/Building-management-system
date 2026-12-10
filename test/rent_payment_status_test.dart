@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:building_management_system/database/store.dart';
@@ -74,6 +75,42 @@ void main() {
     ]);
     await record(prepaid, paid: true, date: '2027-03-10');
     expect((await Store.rooms()).single.nextPaymentDate, '2027-04-10');
+  });
+
+  test('first rent payment can be recorded before its due date', () async {
+    await Store.open(customPath: inMemoryDatabasePath);
+    addTearDown(Store.db.close);
+    final roomId = await Store.insertRoom(
+      Room(code: 'A-101', block: 'A', floor: '1', area: 40, rent: 2500),
+    );
+    await Store.upsertTenant(roomId, {
+      'name': 'Tenant',
+      'next_payment_date': '2026-12-10',
+      'rent': 2500.0,
+    });
+    final room = (await Store.rooms()).single;
+    expect(room.lastPaidDate, isNull);
+
+    final warnings = <String>[];
+    await runZoned(
+      () => Store.recordPayment(
+        roomId: roomId,
+        tenantName: 'Tenant',
+        amount: 2500,
+        paidDate: '2026-12-01',
+        expectedRoom: room,
+      ),
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => warnings.add(line),
+      ),
+    );
+
+    expect(warnings, isNot(contains(contains('Invalid argument null'))));
+    final payment = (await Store.paymentsForRoom(roomId)).single;
+    expect(payment.dueDate, '2026-12-10');
+    final updated = (await Store.rooms()).single;
+    expect(updated.lastPaidDate, '2026-12-01');
+    expect(updated.nextPaymentDate, '2027-01-10');
   });
 
   test('existing payment records migrate as paid', () async {

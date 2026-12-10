@@ -8,8 +8,26 @@ class Room {
   final String code;
   final String block;
   final String floor;
-  final double area;
-  final double rent;
+  final double? areaValue;
+  final double? rentValue;
+
+  double get area => areaValue ?? 0;
+  double get rent => rentValue ?? 0;
+
+  bool get needsOfficeDetails => missingOfficeDetailKeys.isNotEmpty;
+
+  Iterable<String> get missingOfficeDetailKeys =>
+      officeDetailChecks.where((check) => !check.$2).map((check) => check.$1);
+
+  List<(String, bool)> get officeDetailChecks => [
+    ('block', block.trim().isNotEmpty),
+    ('floor', floor.trim().isNotEmpty),
+    ('area', area > 0),
+    ('monthlyRent', rentValue != null),
+  ];
+
+  String get location =>
+      [if (block.isNotEmpty) block, if (floor.isNotEmpty) floor].join(' · ');
   final bool vatRegistered;
   final double vatRate;
   final String status;
@@ -36,8 +54,8 @@ class Room {
     required this.code,
     required this.block,
     required this.floor,
-    required this.area,
-    required this.rent,
+    required double? area,
+    required double? rent,
     this.vatRegistered = false,
     this.vatRate = 15,
     this.status = 'Vacant',
@@ -58,7 +76,8 @@ class Room {
     this.identityPath,
     this.otherDocumentPaths = const [],
     this.notes,
-  });
+  }) : areaValue = area,
+       rentValue = rent;
 
   /// Create a [Room] from a database row map.
   factory Room.fromMap(Map<String, Object?> map) {
@@ -67,8 +86,8 @@ class Room {
       code: map['code'] as String? ?? '',
       block: map['block'] as String? ?? '',
       floor: map['floor'] as String? ?? '',
-      area: (map['area'] as num?)?.toDouble() ?? 0.0,
-      rent: (map['rent'] as num?)?.toDouble() ?? 0.0,
+      area: (map['area'] as num?)?.toDouble(),
+      rent: (map['rent'] as num?)?.toDouble(),
       vatRegistered: (map['vat_registered'] as int?) == 1,
       vatRate: (map['vat_rate'] as num?)?.toDouble() ?? 15,
       status: map['status'] as String? ?? 'Vacant',
@@ -105,8 +124,8 @@ class Room {
       'code': code,
       'block': block,
       'floor': floor,
-      'area': area,
-      'rent': rent,
+      'area': areaValue,
+      'rent': rentValue,
       'vat_registered': vatRegistered ? 1 : 0,
       'vat_rate': vatRate,
       'status': status,

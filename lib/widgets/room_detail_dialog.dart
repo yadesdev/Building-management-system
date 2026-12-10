@@ -27,6 +27,7 @@ class RoomDetailDialog extends StatefulWidget {
   final Room initialRoom;
   final BuildContext hostContext;
   final bool showPaymentHistory;
+  final bool showCustomerDetails;
 
   const RoomDetailDialog({
     super.key,
@@ -34,6 +35,7 @@ class RoomDetailDialog extends StatefulWidget {
     required this.initialRoom,
     required this.hostContext,
     this.showPaymentHistory = false,
+    this.showCustomerDetails = false,
   });
 
   static Future<void> show(
@@ -41,6 +43,7 @@ class RoomDetailDialog extends StatefulWidget {
     required int roomId,
     required Room initialRoom,
     bool showPaymentHistory = false,
+    bool showCustomerDetails = false,
   }) {
     final roomBloc = context.read<RoomBloc>();
     final width = MediaQuery.sizeOf(context).width;
@@ -54,6 +57,7 @@ class RoomDetailDialog extends StatefulWidget {
           initialRoom: initialRoom,
           hostContext: context,
           showPaymentHistory: showPaymentHistory,
+          showCustomerDetails: showCustomerDetails,
         ),
       ),
     );
@@ -118,8 +122,8 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
         code: result['code'] as String,
         block: result['block'] as String,
         floor: result['floor'] as String,
-        area: (result['area'] as num).toDouble(),
-        rent: (result['rent'] as num).toDouble(),
+        area: (result['area'] as num?)?.toDouble(),
+        rent: (result['rent'] as num?)?.toDouble(),
         vatRegistered: result['vat_registered'] as bool? ?? false,
         vatRate: (result['vat_rate'] as num?)?.toDouble() ?? 15,
         status: room.isOccupied ? 'Occupied' : 'Vacant',
@@ -399,8 +403,8 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
           code: room.code,
           block: room.block,
           floor: room.floor,
-          area: room.area,
-          rent: room.rent,
+          area: room.areaValue,
+          rent: room.rentValue,
           vatRegistered: room.vatRegistered,
           vatRate: room.vatRate,
           status: room.isOccupied ? 'Occupied' : 'Vacant',
@@ -425,7 +429,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
               'agreement_path': slot == 'agreement' ? path : room.agreementPath,
               'identity_path': slot == 'identity' ? path : room.identityPath,
               'notes': room.notes ?? '',
-              'rent': room.rent,
+              'rent': room.rentValue,
             },
           ),
         );
@@ -474,7 +478,7 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
             (room.roomNotes?.isNotEmpty ?? false);
         return RightSideSheetLayout(
           title: '${context.tr('room')} ${room.code}',
-          subtitle: '${room.block} · ${room.floor}',
+          subtitle: room.location,
           icon: Icons.meeting_room_rounded,
           badge: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -493,7 +497,11 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
           ),
           body: DefaultTabController(
             length: 4,
-            initialIndex: widget.showPaymentHistory ? 2 : 0,
+            initialIndex: widget.showPaymentHistory
+                ? 2
+                : widget.showCustomerDetails
+                ? 1
+                : 0,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final scrollTabs = constraints.maxWidth < 520;
@@ -539,6 +547,18 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
                                 const SizedBox(height: 12),
                               ],
                               _buildOverviewStrip(room),
+                              if (room.needsOfficeDetails) ...[
+                                const SizedBox(height: 12),
+                                _card(
+                                  title: context.tr('officeNeedsDetails'),
+                                  icon: Icons.info_outline_rounded,
+                                  child: Text(
+                                    room.missingOfficeDetailKeys
+                                        .map(context.tr)
+                                        .join(' · '),
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 12),
                               _buildOfficeActions(room, payments, covered),
                               if (hasDetails) ...[
@@ -1351,12 +1371,12 @@ class _RoomDetailDialogState extends State<RoomDetailDialog> {
     final metrics = [
       (
         context.tr('monthlyRent'),
-        room.rent.toStringAsFixed(0),
+        room.rentValue?.toStringAsFixed(0) ?? '—',
         Icons.payments_outlined,
       ),
       (
         context.tr('area'),
-        '${room.area.toStringAsFixed(0)} m²',
+        room.areaValue == null ? '—' : '${room.area.toStringAsFixed(0)} m²',
         Icons.square_foot_rounded,
       ),
       if (room.isOccupied)

@@ -142,6 +142,10 @@ class _HomeScreenState extends State<HomeScreen> {
       child: BlocListener<RoomBloc, RoomState>(
         listener: (context, state) {
           if (state is RoomError) {
+            if (_tab == 1 &&
+                state.localizationKey == 'importSpreadsheetError') {
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -150,6 +154,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       : context.tr(state.localizationKey!),
                 ),
                 backgroundColor: AppColors.errorColor,
+              ),
+            );
+          } else if (state is RoomsImported && _tab != 1) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  context
+                      .tr('officeImportSummary')
+                      .replaceAll('{added}', '${state.added}')
+                      .replaceAll('{skipped}', '${state.skipped}'),
+                ),
               ),
             );
           } else if (state is RoomAdded) {

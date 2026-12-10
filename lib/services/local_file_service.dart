@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Handles offline local storage and type detection for uploaded photos, IDs, and agreements.
 class LocalFileService {
@@ -16,6 +19,89 @@ class LocalFileService {
   };
 
   static const _textExtensions = {'.txt', '.md', '.csv', '.json', '.log'};
+
+  static const _exportChannel = MethodChannel('bms_et/export_file');
+
+  static Future<Uri?> saveExport({
+    required String filename,
+    required Uint8List bytes,
+    required String mimeType,
+    required String title,
+    required String cancelLabel,
+    required String saveLabel,
+  }) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+      final path = await _exportChannel.invokeMethod<String>('selectSavePath', {
+        'title': title,
+        'filename': filename,
+        'cancel': cancelLabel,
+        'accept': saveLabel,
+      });
+      if (path == null) return null;
+      final file = await File(path).writeAsBytes(bytes, flush: true);
+      return file.uri;
+    }
+    return FilePicker.saveFile(
+      fileName: filename,
+      bytes: bytes,
+      mimeType: mimeType,
+      dialogTitle: title,
+    );
+  }
+
+  static Future<({String filename, Uint8List bytes})?> pickSpreadsheet({
+    required String title,
+    required String cancelLabel,
+    required String openLabel,
+  }) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) {
+      try {
+        final path = await _exportChannel.invokeMethod<String>(
+          'selectSpreadsheet',
+          {'title': title, 'cancel': cancelLabel, 'accept': openLabel},
+        );
+        if (path == null) return null;
+        return (
+          filename: p.basename(path),
+          bytes: await File(path).readAsBytes(),
+        );
+      } on MissingPluginException {
+        // The Flutter picker remains available on older Linux runners.
+      }
+    }
+    final picked = await FilePicker.pickFile(
+      dialogTitle: title,
+      type: FileType.custom,
+      allowedExtensions: const ['xlsx', 'csv'],
+    );
+    if (picked == null) return null;
+    return (filename: picked.name, bytes: await picked.readAsBytes());
+  }
+
+  static Future<bool> openExternally(Uri uri) async {
+    if (!kIsWeb && uri.scheme == 'file') {
+      final path = uri.toFilePath();
+      if (await FileSystemEntity.type(path) == FileSystemEntityType.notFound) {
+        return false;
+      }
+    }
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        return true;
+      }
+    } catch (error) {
+      debugPrint('Could not open using the system launcher: $error');
+    }
+    if (!kIsWeb && Platform.isLinux && uri.scheme == 'file') {
+      try {
+        final result = await Process.run('xdg-open', [uri.toFilePath()]);
+        return result.exitCode == 0;
+      } on ProcessException {
+        return false;
+      }
+    }
+    return false;
+  }
 
   /// Picks a file via native file picker and copies its bytes into local app storage
   /// so it remains available offline even across content:// URIs or moved source files.
